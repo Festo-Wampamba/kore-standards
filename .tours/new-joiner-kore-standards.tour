@@ -1,0 +1,100 @@
+{
+  "$schema": "https://aka.ms/codetour-schema",
+  "title": "KORE Jobs: request to database",
+  "description": "Onboarding walkthrough of the job board: auth gate, data model, Clerk sync, employer actions, job-seeker flow, and the trust boundaries worth knowing.",
+  "steps": [
+    {
+      "directory": "src",
+      "title": "Source root",
+      "description": "Next.js 16 App Router app. `app/` holds routes (job-seeker board, employer dashboard, Clerk pages), `features/` holds per-domain actions, DB access and cache tags, `services/` wraps Clerk and Inngest, `drizzle/` is the Postgres schema. Follow the tour in order: gate, data, sync, writes, reads."
+    },
+    {
+      "file": "src/proxy.ts",
+      "line": 3,
+      "title": "Auth gate",
+      "description": "Every request passes Clerk middleware here. Anything not matched by `isPublicRoute` requires a session. Gotcha: `/api(.*)` is public as a whole, so any new API route is unauthenticated unless it checks auth itself."
+    },
+    {
+      "file": "src/app/layout.tsx",
+      "line": 23,
+      "title": "Root layout",
+      "description": "Wraps the whole tree in the project's own `ClerkProvider` (theme-aware wrapper in `services/clerk`) and mounts the toast container. Metadata is still the create-next-app default."
+    },
+    {
+      "file": "src/data/env/server.ts",
+      "line": 31,
+      "title": "Server environment",
+      "description": "t3-env validates server variables at startup and folds the five `DB_*` values into one `DATABASE_URL`. Gotcha: the password is interpolated raw, so characters like `@` or `/` in it produce a broken connection string."
+    },
+    {
+      "file": "src/drizzle/schema/jobListing.ts",
+      "line": 27,
+      "title": "Core table: job listings",
+      "description": "The central entity. Belongs to an organization (cascade delete), carries status (`draft` / `published` / `delisted`), featured flag and location fields. The enums above it are reused by the Zod schemas and the UI formatters, so a new enum value flows everywhere from here."
+    },
+    {
+      "file": "src/app/api/inngest/route.ts",
+      "line": 5,
+      "title": "Inngest endpoint",
+      "description": "Clerk webhooks reach the database through Inngest functions registered here. Gotcha: only four of the six functions defined in `functions/clerk.ts` are listed, so organization update and delete events are never handled."
+    },
+    {
+      "file": "src/services/inngest/functions/clerk.ts",
+      "line": 9,
+      "title": "Webhook verification and user sync",
+      "description": "Each function first verifies the Svix signature against `CLERK_WEBHOOK_SECRET`, then mirrors the Clerk user or organization into Postgres. This is the only place local `users` and `organizations` rows are created, so a missed event means a signed-in user with no local row."
+    },
+    {
+      "file": "src/services/clerk/lib/getCurrentAuth.ts",
+      "line": 20,
+      "title": "Who is calling",
+      "description": "`getCurrentUser` and `getCurrentOrganization` are the single source of identity for pages and server actions. IDs come from Clerk's session; the optional `allData` flag loads the mirrored row through a tagged `use cache` function."
+    },
+    {
+      "file": "src/features/jobListings/actions/actions.ts",
+      "line": 28,
+      "title": "Employer write path",
+      "description": "Server actions follow one shape: resolve org, check a Clerk permission, validate with Zod, write via `features/jobListings/db`, invalidate cache tags, redirect. Ownership is enforced by `getJobListing(id, orgId)` at the bottom of the file, not by the DB helpers, which update by id alone."
+    },
+    {
+      "file": "src/features/jobListings/lib/planfeatureHelpers.ts",
+      "line": 9,
+      "title": "Plan limits",
+      "description": "Publishing and featuring are capped by Clerk billing features. The check counts current listings from a cached query and compares against the plan. It is a check-then-write, so two simultaneous publishes can both pass."
+    },
+    {
+      "file": "src/lib/dataCache.ts",
+      "line": 11,
+      "title": "Cache tag vocabulary",
+      "description": "All `use cache` functions tag their results with strings built here (global, per-organization, per-id). Each feature's `db/cache/*.ts` wraps these and exposes a `revalidate*` helper that the DB write functions call. A read that forgets its tag stays stale forever."
+    },
+    {
+      "file": "src/app/(job-seeker)/_shared/JobListingItems.tsx",
+      "line": 172,
+      "title": "Public job board query",
+      "description": "The home page list. URL search params are parsed by a forgiving Zod schema, turned into Drizzle conditions, and always AND-ed with `status = published`. The currently open listing is OR-ed in so it stays visible when filters would hide it."
+    },
+    {
+      "file": "src/app/(job-seeker)/job-listings/[jobListingId]/page.tsx",
+      "line": 172,
+      "title": "Apply button states",
+      "description": "Four outcomes decided on the server: signed out, already applied, no resume on file, or the application dialog. The page around it renders the list and the detail side by side in resizable panels, falling back to a sheet on small screens."
+    },
+    {
+      "file": "src/features/jobListingApplications/actions/actions.ts",
+      "line": 15,
+      "title": "Submitting an application",
+      "description": "Requires a signed-in user with a resume and a published listing, then inserts and emits `app/jobListingApplication.created` to Inngest. The table's primary key is (listing, user), so a second submit throws from the insert rather than returning a friendly error."
+    },
+    {
+      "file": "src/components/markdown/MarkdownRenderer.tsx",
+      "line": 13,
+      "title": "Rendering employer content",
+      "description": "Job descriptions are employer-written text compiled as MDX on the server. MDX is a programming language, not just markup, so this is the main trust boundary in the app: keep `next-mdx-remote` on a version that blocks JavaScript expressions and never widen its options for untrusted input."
+    },
+    {
+      "title": "Where to go next",
+      "description": "You can now trace a listing from the employer form to the public board and an application back to Inngest. Good first changes: register the two missing organization functions, add the user-settings and resume pages the sidebar already links to, and build the AI step behind the application event."
+    }
+  ]
+}
