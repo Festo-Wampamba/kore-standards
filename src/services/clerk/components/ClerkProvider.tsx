@@ -2,7 +2,7 @@
 
 import { useIsDarkMode } from "@/hooks/useIsDarkMode";
 import { ClerkProvider as OriginalClerkProvider } from "@clerk/nextjs";
-import { dark } from "@clerk/themes";
+import { dark } from "@clerk/ui/themes";
 import { ReactNode, Suspense } from "react";
 
 export function ClerkProvider({ children }: { children: ReactNode }) {
@@ -10,7 +10,7 @@ export function ClerkProvider({ children }: { children: ReactNode }) {
   return (
     <Suspense>
       <OriginalClerkProvider
-        appearance={isDarkMode ? { baseTheme: [dark] } : undefined}
+        appearance={isDarkMode ? { theme: dark } : undefined}
       >
         {children}
       </OriginalClerkProvider>

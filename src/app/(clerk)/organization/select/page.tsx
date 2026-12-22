@@ -15,13 +15,10 @@ export default async function OrganizationSelectPage(props: Props) {
 
 async function SuspendedPage({ searchParams }: Props) {
   const { redirect } = await searchParams;
-  // SECURITY CHECK:
-  // 1. Must start with "/" (relative path)
-  // 2. Must NOT start with "//" (protocol-relative external link)
-  const isInternal = redirect?.startsWith("/") && !redirect.startsWith("//");
-
-  // If it's valid, use it. If not (or if empty), default to "/employer"
-  const redirectUrl = isInternal ? redirect : "/employer";
+  // Never reopen a listing belonging to the previously active organization.
+  const redirectUrl = redirect === "/employer/pricing" || redirect === "/employer/job-listings/new"
+    ? redirect
+    : "/employer";
 
   return (
     <OrganizationList

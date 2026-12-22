@@ -1,6 +1,10 @@
 # Production Readiness Checklist
 
+The [Dokploy plan](deploy/DOKPLOY.md) and [pilot checklist](ToDo.md) track the current self-hosted target. The generic cloud examples below are historical planning notes. PostgreSQL is private to the Compose network. Configure transport encryption before moving it across hosts.
+
 This document tracks security, performance, and infrastructure improvements that are deferred to the production deployment stage. Each item includes detailed implementation guidance.
+
+The product and trust boundaries are defined in [PRODUCT_VISION.md](./PRODUCT_VISION.md) and [ARCHITECTURE.md](./ARCHITECTURE.md); phase gates are in [ROADMAP.md](./ROADMAP.md). Phase 1 has no separate pre-production environment. Treat the examples below as production planning notes, verify them against the selected host, and run the stable baseline (`pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm db:migrate`) before launch.
 
 ---
 
@@ -58,7 +62,7 @@ export const db = drizzle(pool, { schema });
 1. Obtain SSL/TLS certificates from your database provider
 2. Store certificates securely (not in repository)
 3. Update deployment scripts to include certificate deployment
-4. Test SSL connection in staging environment
+4. Test SSL connection in a production-like rehearsal before launch
 
 **Environment Variables to Add:**
 
@@ -134,7 +138,7 @@ export async function getDatabaseCredentials() {
 
 **Action Items:**
 
-1. Set up secrets manager in cloud provider
+1. Set up a secrets manager in the selected cloud provider
 2. Migrate credentials to secrets manager
 3. Update deployment scripts to reference secrets
 4. Implement credential rotation policy (90-day rotation recommended)
@@ -402,7 +406,7 @@ export async function GET() {
 
 ### 6. Database Indexing Strategy
 
-**Current State:** Only one index on `job_listings.district`
+**Current State:** Job listings already have district, city, status, organization, posted-at, and composite status indexes. Re-check usage and add only evidence-backed indexes before launch.
 
 **Impact:**
 
@@ -426,7 +430,7 @@ export async function GET() {
 (table) => [
   // Geographic filtering
   index("idx_job_listings_district").on(table.district),
-  index("idx_job_listings_region").on(table.region),
+  index("idx_job_listings_city").on(table.city),
 
   // Status filtering (most common query)
   index("idx_job_listings_status").on(table.status),
@@ -560,7 +564,7 @@ const jobsWithRelations = await db.query.JobListingTable.findMany({
 
 ### 8. Caching Strategy
 
-**Current State:** No caching implemented.
+**Current State:** Next cache components and tagged revalidation are in use for selected data. A shared Redis cache is not implemented; add one only if measurements justify it.
 
 **Impact:** Every request hits the database, even for static or rarely-changing data.
 
@@ -651,6 +655,8 @@ await redis.del(`org:${orgId}:jobs`);
 
 **Migration Workflow:**
 
+The checked-in journal includes `0002_identity_cleanup.sql`. Preserve migration order and verify identity rows and organization membership after applying it.
+
 1. **Development:**
 
    ```bash
@@ -662,10 +668,10 @@ await redis.del(`org:${orgId}:jobs`);
 2. **Staging:**
 
    ```bash
-   # Test migration on staging database
+   # Test migration in a production-like rehearsal
    pnpm db:migrate
    # Run integration tests
-   pnpm test:integration
+   pnpm test
    ```
 
 3. **Production:**
@@ -881,17 +887,17 @@ Before deploying to production:
 - [ ] Connection pooling implemented with proper limits
 - [ ] Database indexes created and tested
 - [ ] Caching strategy implemented
-- [ ] Health check endpoints added
-- [ ] Migration rollback plan documented
+- [x] Health check endpoints added
+- [x] Migration rollback plan documented
 - [ ] Secrets moved to secrets manager
 - [ ] Monitoring and alerting configured
 - [ ] Load testing completed
 - [ ] Security audit passed
 - [ ] Database backup strategy in place
 - [ ] Error tracking integrated (Sentry, DataDog, etc.)
-- [ ] Performance benchmarks documented
+- [x] Local performance benchmarks documented in PILOT.md
 
 ---
 
-**Last Updated:** 2026-02-05  
-**Status:** Development Phase - Production deployment pending
+**Last Updated:** Phase 1 stabilization review
+**Status:** Development phase — production deployment remains pending; see [ROADMAP.md](./ROADMAP.md).

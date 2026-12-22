@@ -1,0 +1,46 @@
+"use server"
+
+import { revalidatePath, updateTag } from "next/cache"
+import { z } from "zod"
+import { db } from "@/drizzle/db"
+import { JobListingTable } from "@/drizzle/schema"
+import { eq } from "drizzle-orm"
+import { revalidateJobListingCache } from "@/features/jobListings/db/cache/jobListings"
+import { getJobListingApplicationIdTag, getJobListingApplicationJobListingTag } from "@/features/jobListingApplications/db/cache/jobListingApplications"
+import { actor, independent, reviewerIds } from "./access"
+import { changeCandidate, changeSchema, requestReview, verifyVacancy } from "./workflow"
+
+export async function recruitmentAction(id: string, data: FormData) {
+  const a = await actor()
+  const parsed = changeSchema.safeParse(Object.fromEntries(data))
+  if (!a || !z.uuid().safeParse(id).success || !parsed.success) return "Check the required fields and try again."
+  const change = parsed.data
+  const job = await db.query.JobListingTable.findFirst({
+    columns: { organizationId: true }, where: eq(JobListingTable.id, id),
+  })
+  const unavailable = "This action is unavailable. Refresh and check your access."
+  if (!job) return unavailable
+  const org = job.organizationId
+  let ok = false
+  if (change.action === "request") {
+    ok = await requestReview(a, id, change.note)
+  } else if (change.action === "approve" || change.action === "return") {
+    if (!a.verifier || !(await independent(org, a.userId))) return unavailable
+    if (change.action === "approve" && (!reviewerIds().includes(change.reviewer) ||
+        !(await independent(org, change.reviewer)))) return "Choose an independent KORE reviewer."
+    ok = await verifyVacancy(a, id, org, change)
+  } else {
+    ok = await changeCandidate(a, id, change)
+    if (ok) {
+      updateTag(getJobListingApplicationIdTag({ jobListingId: id, userId: change.candidateId }))
+      updateTag(getJobListingApplicationJobListingTag(id))
+      revalidatePath("/applications")
+      revalidatePath("/applications/" + id)
+    }
+  }
+  if (!ok) return unavailable
+  revalidateJobListingCache({ id, organizationId: org })
+  revalidatePath("/review")
+  revalidatePath("/employer/job-listings/" + id)
+  return null
+}

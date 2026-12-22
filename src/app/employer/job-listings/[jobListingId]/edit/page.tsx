@@ -1,13 +1,9 @@
+import { employerListing } from "@/app/employer/_routing"
 import { Card, CardContent } from "@/components/ui/card"
-import { notFound } from "next/navigation"
+import { redirect } from "next/navigation"
 import { Suspense } from "react"
-import { db } from "@/drizzle/db"
-import { JobListingTable } from "@/drizzle/schema"
-import { and, eq } from "drizzle-orm"
-import { cacheTag } from "next/cache" 
 import { JobListingForm } from "@/features/jobListings/components/jobListingForm"
 import { getCurrentOrganization } from "@/services/clerk/lib/getCurrentAuth"
-import { getJobListingIdTag } from "@/features/jobListings/db/cache/jobListings"
 
 type Props = {
   params: Promise<{ jobListingId: string }>
@@ -32,22 +28,16 @@ async function SuspendedPage({ params }: Props) {
   const { jobListingId } = await params
   const { orgId } = await getCurrentOrganization()
 
-  if (orgId == null) return notFound()
+  if (orgId == null) redirect("/organization/select")
 
-  const jobListing = await getJobListing(jobListingId, orgId)
-  if (jobListing == null) return notFound()
+  const jobListing = await employerListing(jobListingId, orgId)
+  if (jobListing == null) return redirect("/employer")
 
-  return <JobListingForm jobListing={jobListing} />
-}
-
-async function getJobListing(id: string, orgId: string) {
-  "use cache"
-  cacheTag(getJobListingIdTag(id))
-
-  return db.query.JobListingTable.findFirst({
-    where: and(
-      eq(JobListingTable.id, id),
-      eq(JobListingTable.organizationId, orgId)
-    ),
-  })
+  return <>
+    {(jobListing.approvedAt || jobListing.reviewToken) && <p className="mb-5 rounded-lg border p-3 text-sm">
+      Saving changes returns this vacancy to draft and requires another KORE review.
+      If it already has applications, create a new vacancy instead.
+    </p>}
+    <JobListingForm jobListing={jobListing} />
+  </>
 }

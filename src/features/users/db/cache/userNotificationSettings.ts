@@ -10,6 +10,6 @@ export function getUserNotificationSettingsIdTag(userId: string) {
 }
 
 export function revalidateUserNotificationSettingsCache(id: string) {
-    revalidateTag(getUserNotificationSettingsGlobalTag(), "default");
-    revalidateTag(getUserNotificationSettingsIdTag(id), "default");
+    revalidateTag(getUserNotificationSettingsGlobalTag(), { expire: 0 });
+    revalidateTag(getUserNotificationSettingsIdTag(id), { expire: 0 });
 }

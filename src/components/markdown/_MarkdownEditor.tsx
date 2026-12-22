@@ -1,5 +1,6 @@
 "use client";
 
+import "@mdxeditor/editor/style.css";
 import { useIsDarkMode } from "@/hooks/useIsDarkMode";
 import { cn } from "@/lib/utils";
 import {

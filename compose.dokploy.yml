@@ -1,0 +1,95 @@
+# Use a Dokploy Docker Compose service. Only web:3000 receives an HTTPS domain.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 2g
+    logging: *logs
+    environment:
+      POSTGRES_DB: kore
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set a separate admin password}
+      KORE_APP_PASSWORD: ${DB_PASSWORD:?set a database password}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-kore.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "kore"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  clamav:
+    image: clamav/clamav:1.5
+    restart: unless-stopped
+    mem_limit: 4g
+    logging: *logs
+    volumes:
+      - signatures:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping=1 >/dev/null"]
+      start_period: 120s
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:?set Clerk publishable key}
+    restart: unless-stopped
+    init: true
+    mem_limit: 3g
+    logging: *logs
+    expose: ["3000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      clamav: { condition: service_healthy }
+    environment:
+      APP_URL: ${APP_URL:?set the external HTTPS origin}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: kore
+      DB_USER: kore
+      DB_PASSWORD: ${DB_PASSWORD:?set a database password}
+      CLAMAV_REQUIRED: "true"
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: /sign-in
+      NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: /
+      NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: /
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:?set Clerk secret}
+      CLERK_WEBHOOK_SECRET: ${CLERK_WEBHOOK_SECRET:?set Clerk webhook secret}
+      INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:-}
+      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:-}
+      KORE_VERIFIER_IDS: ${KORE_VERIFIER_IDS:-}
+      KORE_REVIEWER_IDS: ${KORE_REVIEWER_IDS:-}
+      ALERTS_ENABLED: ${ALERTS_ENABLED:-false}
+      ALERT_FROM_EMAIL: ${ALERT_FROM_EMAIL:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      PILOT_SUPPORT_EMAIL: ${PILOT_SUPPORT_EMAIL:-}
+      PILOT_RETENTION_NOTICE: ${PILOT_RETENTION_NOTICE:-}
+      UNUSED_CV_DAYS: ${UNUSED_CV_DAYS:-}
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$CLERK_SECRET_KEY" in sk_live_*) node scripts/preflight.mjs ;; esac
+        node node_modules/drizzle-kit/bin.cjs migrate
+        node --import tsx scripts/check-vacancies.ts
+        exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 6s
+      start_period: 45s
+      retries: 3
+
+volumes:
+  data:
+  signatures:

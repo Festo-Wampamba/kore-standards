@@ -1,13 +1,15 @@
 # Developer Notes
 
+Current product, data boundaries, and delivery gates are defined in [PRODUCT_VISION.md](./PRODUCT_VISION.md), [ARCHITECTURE.md](./ARCHITECTURE.md), and [ROADMAP.md](./ROADMAP.md). This file is the operational reference.
+
 > [!CAUTION]
 > **CRITICAL: Local Development Environment Setup**
 >
-> Before starting development, you **MUST** ensure ALL THREE services are running simultaneously:
+> Before starting development, use Node.js 24.24.0 and pnpm 12.30.1 (the versions declared by `engines` and `packageManager` in `package.json`). TypeScript is pinned to 6.0.3; Clerk, Inngest, and Zod are pinned to stable release lines in `package.json`. Docker is required for database-backed work; Inngest is required only when testing background workflows.
 >
 > 1. **Docker Environment** (PostgreSQL Database) - **START THIS FIRST!**
-> 2. **Next.js Development Server** (`npm run dev`)
-> 3. **Inngest Dev Server** (for webhook processing)
+> 2. **Next.js Development Server** (`pnpm dev`)
+> 3. **Inngest Dev Server** (`pnpm inngest`, only for webhook/background testing)
 >
 > **⚠️ Common Failure Scenario:**
 >
@@ -26,13 +28,13 @@
 > docker ps
 >
 > # 2. Start PostgreSQL container
-> docker-compose up -d
+> docker compose up -d
 >
 > # 3. THEN start Next.js
-> npm run dev
+> pnpm dev
 >
 > # 4. Start Inngest dev server (in separate terminal)
-> npx inngest-cli dev
+> pnpm inngest
 > ```
 >
 > **Health Check Checklist:**
@@ -40,17 +42,13 @@
 > - [ ] Docker Desktop/Engine is running
 > - [ ] PostgreSQL container is up (`docker ps` shows postgres container)
 > - [ ] Next.js server is running (http://localhost:3000)
-> - [ ] Inngest dev server is running and connected
+> - [ ] Inngest dev server is running and connected when background workflows are in scope
 >
 > **🚨 If you encounter user registration failures or webhook errors, CHECK DOCKER FIRST!**
 
 ---
 
-& Troubleshooting
-
-This comprehensive developer handbook contains setup instructions, workflows, command references, and troubleshooting guides for the **Kore-Standards** project. Designed for team members working on the codebase.
-
----
+This handbook covers setup instructions, database workflow, architecture patterns, and troubleshooting for Kore-Standards.
 
 ## 📋 Table of Contents
 
@@ -79,6 +77,8 @@ We use **pnpm** as our package manager for this project.
 | **Build Production** | `pnpm build`       | Create optimized production build                   |
 | **Start Production** | `pnpm start`       | Run production server (requires `pnpm build` first) |
 | **Lint Code**        | `pnpm lint`        | Run ESLint to check for code quality issues         |
+| **Type Check**       | `pnpm typecheck`   | Check TypeScript without emitting files            |
+| **Run Tests**        | `pnpm test`        | Run the project test suite                         |
 | **Type Check**       | `npx tsc --noEmit` | Check TypeScript types without emitting files       |
 
 ### Database Commands
@@ -95,7 +95,7 @@ We use **pnpm** as our package manager for this project.
 | Action                   | Command                              | Description                             |
 | :----------------------- | :----------------------------------- | :-------------------------------------- |
 | **Clear Next.js Cache**  | `rm -rf .next`                       | Remove build cache (fixes stale builds) |
-| **Clear Node Modules**   | `rm -rf node_modules pnpm-lock.yaml` | Full dependency reset                   |
+| **Clear Node Modules**   | `rm -rf node_modules`             | Last-resort dependency reset; keep the lockfile    |
 | **Reinstall Everything** | `pnpm install --force`               | Fresh install of all packages           |
 
 ---
@@ -104,22 +104,20 @@ We use **pnpm** as our package manager for this project.
 
 ### Required Software
 
-1. **Node.js (v18+)**
+1. **Node.js 24.24.0 LTS**
 
    ```bash
    # Verify installation
-   node --version  # Should be v18.0.0 or higher
+   node --version  # Should be v24.24.0
    npm --version
    ```
 
 2. **pnpm (Package Manager)**
 
    ```bash
-   # Install pnpm globally
-   npm install -g pnpm
-
-   # Verify
-   pnpm --version  # Should be 8.0.0 or higher
+   # Use the version declared by packageManager in package.json (pnpm 12.30.1)
+   corepack enable
+   pnpm --version
    ```
 
 3. **Docker Desktop**
@@ -170,8 +168,8 @@ We use **pnpm** as our package manager for this project.
 - [ ] Copy `.env.example` to `.env`: `cp .env.example .env`
 - [ ] Start Docker Desktop application
 - [ ] Start PostgreSQL: `docker compose up -d`
-- [ ] Install dependencies: `pnpm install`
-- [ ] Run migrations: `pnpm db:migrate`
+- [ ] Install dependencies: `pnpm install --frozen-lockfile`
+- [ ] Run migrations, including `0002_identity_cleanup.sql`: `pnpm db:migrate`
 - [ ] Start dev server: `pnpm dev`
 - [ ] Open browser to `http://localhost:3000`
 
@@ -189,10 +187,10 @@ These commands control the PostgreSQL database container running in the backgrou
 | **Stop Database**     | `docker compose down`                                                        | Stop and remove container (data persists)   |
 | **Restart Database**  | `docker compose restart`                                                     | Restart the container                       |
 | **Check Status**      | `docker ps`                                                                  | List all running containers                 |
-| **View Logs**         | `docker logs postgres_kore-standards`                                        | View PostgreSQL logs                        |
-| **Follow Logs**       | `docker logs -f postgres_kore-standards`                                     | Stream logs in real-time (Ctrl+C to exit)   |
-| **Access PostgreSQL** | `docker exec -it postgres_kore-standards psql -U postgres -d kore_standards` | Open psql shell                             |
-| **Container Shell**   | `docker exec -it postgres_kore-standards bash`                               | Access container terminal                   |
+| **View Logs**         | `docker compose logs db`                                                     | View PostgreSQL logs                        |
+| **Follow Logs**       | `docker compose logs -f db`                                                  | Stream logs in real-time (Ctrl+C to exit)   |
+| **Access PostgreSQL** | `docker compose exec db psql -U postgres -d kore_standards`                  | Open psql shell                             |
+| **Container Shell**   | `docker compose exec db sh`                                                  | Access container terminal                   |
 
 ### Database Container Management
 
@@ -207,14 +205,14 @@ pnpm db:migrate         # Re-apply migrations
 **Check Database Connection**:
 
 ```bash
-docker exec postgres_kore-standards pg_isready -U postgres
+docker compose exec db pg_isready -U postgres
 # Expected output: /var/run/postgresql:5432 - accepting connections
 ```
 
 **View Database Size**:
 
 ```bash
-docker exec postgres_kore-standards psql -U postgres -c "SELECT pg_size_pretty(pg_database_size('kore_standards'));"
+docker compose exec db psql -U postgres -c "SELECT pg_size_pretty(pg_database_size('kore_standards'));"
 ```
 
 ### Troubleshooting Docker Issues
@@ -226,14 +224,14 @@ docker exec postgres_kore-standards psql -U postgres -c "SELECT pg_size_pretty(p
 lsof -i :5432  # macOS/Linux
 netstat -ano | findstr :5432  # Windows
 
-# Kill the process or change port in docker-compose.yml to "5433:5432"
+# Kill the process or change the host port in docker-compose.yml to "5433:5432"
 ```
 
 **Container Won't Start**:
 
 ```bash
 # Check detailed error logs
-docker compose logs postgres
+docker compose logs db
 
 # Remove and recreate container
 docker compose down
@@ -253,6 +251,8 @@ Drizzle uses a **schema-first migration workflow**:
 3. Apply migrations to database with `pnpm db:migrate`
 
 This ensures type safety and version control for database changes.
+
+The current migration journal includes `0002_identity_cleanup.sql`. Apply the complete journal with `pnpm db:migrate` on a fresh or existing local database; do not skip or rename journal entries.
 
 ### Adding a New Database Table
 
@@ -355,20 +355,20 @@ npx tsx src/drizzle/seed.ts
 **Backup** (Docker PostgreSQL):
 
 ```bash
-docker exec postgres_kore-standards pg_dump -U postgres kore_standards > backup.sql
+docker compose exec -T db pg_dump -U postgres kore_standards > backup.sql
 ```
 
 **Restore**:
 
 ```bash
-docker exec -i postgres_kore-standards psql -U postgres -d kore_standards < backup.sql
+docker compose exec -T db psql -U postgres -d kore_standards < backup.sql
 ```
 
 ### Migration Conflicts
 
 If two developers create migrations simultaneously:
 
-1. **Pull latest code**: `git pull origin develop`
+1. **Pull latest code**: `git pull origin development`
 2. **Delete your migration**: Remove your `.sql` file from `src/drizzle/migrations/`
 3. **Regenerate**: `pnpm db:generate`
 4. **Review merged migration**: Ensure it includes all changes
@@ -515,16 +515,16 @@ export async function POST(request: NextRequest) {
 
 ---
 
-## 🚀 Next.js 16.1 Modernization Guide
+## 🚀 Next.js 16 Modernization Guide
 
-**Last Updated**: January 2026  
+**Historical note**: The migration notes below record the January 2026 migration. Verify current behavior against the pinned Next.js 16 release and the build before changing framework code.
 **Status**: ✅ Fully Migrated
 
-This section documents our migration from Next.js 15 patterns to Next.js 16.1 best practices. Understanding these changes is **CRITICAL** for all developers working on this codebase.
+This section documents our migration from Next.js 15 patterns to the stable Next.js 16 line. Understanding these changes is **CRITICAL** for all developers working on this codebase.
 
 ### 🎯 Why We Modernized
 
-Next.js 16.1 introduced several breaking changes and new stable features:
+The Next.js 16 line introduced several breaking changes and stable features:
 
 1. **`cacheComponents`** is now **stable** (no longer experimental)
 2. **`revalidateTag()` API changed** - now requires second argument
@@ -572,11 +572,10 @@ const nextConfig: NextConfig = {
 };
 ```
 
-**After** (Next.js 16.1):
+**After** (Next.js 16):
 
 ```typescript
 const nextConfig: NextConfig = {
-  reactCompiler: true,
   cacheComponents: true, // ✅ Stable, top-level
 };
 ```
@@ -652,17 +651,18 @@ revalidateTag(getUserGlobalTag());
 revalidateTag(getUserIdTag(id));
 ```
 
-**After** (Next.js 16.1):
+**After** (Next.js 16):
 
 ```typescript
 // ✅ New API - requires cacheLife profile
-revalidateTag(getUserGlobalTag(), "max");
-revalidateTag(getUserIdTag(id), "max");
+revalidateTag(getUserGlobalTag(), "default");
+revalidateTag(getUserIdTag(id), "default");
 ```
 
 **CacheLife Profiles**:
 
-- `'max'` - Long-lived content with background revalidation (recommended)
+- `'default'` - The current profile for ordinary application data
+- `'max'` - Long-lived content with background revalidation
 - `'hours'` - Revalidate after hours
 - `'days'` - Revalidate after days
 - `{ expire: 3600 }` - Custom expiration in seconds
@@ -681,8 +681,8 @@ revalidateTag(getUserIdTag(id), "max");
 **Best Practice**:
 
 ```typescript
-// Use 'max' for most cases - best performance
-revalidateTag(tag, "max");
+// Choose a profile deliberately; current user caches use 'default'
+revalidateTag(tag, "default");
 
 // Use custom expiration for time-sensitive data
 revalidateTag(stockPriceTag, { expire: 60 }); // 1 minute
@@ -877,7 +877,7 @@ export default function HomePage() {
 
 ### 📊 Performance Impact
 
-Our modernization resulted in measurable improvements:
+The following measurements are historical observations, not current performance targets:
 
 | Metric                  | Before    | After  | Improvement   |
 | ----------------------- | --------- | ------ | ------------- |
@@ -961,7 +961,7 @@ async function getCachedData(id: string) {
 
 // ✅ Revalidate with cacheLife profile
 function invalidateData(id: string) {
-  revalidateTag(getDataTag(id), "max");
+  revalidateTag(getDataTag(id), "default");
 }
 ```
 
@@ -1049,7 +1049,7 @@ revalidateTag(tag);
 revalidateTag(tag);
 
 // After
-revalidateTag(tag, "max");
+revalidateTag(tag, "default");
 ```
 
 ---
@@ -1135,8 +1135,8 @@ Before deploying to production:
 
 ---
 
-**Last Verified**: January 29, 2026  
-**Next Review**: When upgrading to Next.js 17
+**Last Verified**: January 29, 2026 (historical)
+**Next Review**: Before the next stable Next.js upgrade
 
 ## 🌳 Git Workflows
 
@@ -1155,8 +1155,8 @@ docs/update-readme             # Documentation changes
 1. **Create Feature Branch**:
 
    ```bash
-   git checkout develop
-   git pull origin develop
+   git checkout development
+   git pull origin development
    git checkout -b feature/your-feature-name
    ```
 
@@ -1174,7 +1174,7 @@ docs/update-readme             # Documentation changes
    ```
 
 4. **Create Pull Request** on GitHub:
-   - Base: `develop`
+   - Base: `development`
    - Compare: `feature/your-feature-name`
    - Add description and link to issue (if applicable)
 
@@ -1217,10 +1217,10 @@ git commit -m "docs: Update API documentation for job endpoints"
 1. **Update Your Branch**:
 
    ```bash
-   git checkout develop
-   git pull origin develop
+   git checkout development
+   git pull origin development
    git checkout your-feature-branch
-   git merge develop
+   git merge development
    ```
 
 2. **Resolve Conflicts** in your IDE or manually
@@ -1285,10 +1285,10 @@ docker ps
 docker compose up -d
 
 # 3. Verify container health
-docker logs postgres_kore-standards
+docker compose logs db
 
 # 4. Test connection
-docker exec postgres_kore-standards pg_isready -U postgres
+docker compose exec db pg_isready -U postgres
 ```
 
 ---
@@ -1310,7 +1310,7 @@ pnpm db:migrate
 **Solution**:
 
 ```bash
-rm -rf node_modules pnpm-lock.yaml
+rm -rf node_modules
 pnpm install
 ```
 

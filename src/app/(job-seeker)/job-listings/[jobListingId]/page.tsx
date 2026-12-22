@@ -1,3 +1,4 @@
+import { publicVacancy } from "@/features/recruitment/visibility"
 import {
   ResizableHandle,
   ResizablePanel,
@@ -9,13 +10,14 @@ import { Suspense } from "react";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
 import { SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ClientSheet } from "./_ClientSheet";
-import { cacheTag } from "next/dist/server/use-cache/cache-tag";
+import { cacheTag } from "next/cache";
 import { getJobListingIdTag } from "@/features/jobListings/db/cache/jobListings";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/drizzle/db";
-import { JobListingApplicationTable, JobListingTable, UserResumeTable } from "@/drizzle/schema";
+import { JobListingApplicationTable, JobListingTable } from "@/drizzle/schema";
 import { getOrganizationIdTag } from "@/features/organizations/db/cache/organization";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { z } from "zod";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -29,7 +31,7 @@ import { SignUpButton } from "@/services/clerk/components/AuthButton";
 import { getJobListingApplicationIdTag } from "@/features/jobListingApplications/db/cache/jobListingApplications";
 import { connection } from "next/server";
 import { differenceInDays } from "date-fns/differenceInDays";
-import { getUserResumeIdTag } from "@/features/users/db/cache/userResumes";
+import { getResumeStatus } from "@/features/users/db/resumeStatus";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { NewJobListingApplicationForm } from "@/features/jobListingApplications/components/NewJobListingApplicationForm";
 
@@ -43,10 +45,9 @@ export default function JobListingPage({
 }) {
   return (
     <>
-      {/* @ts-expect-error: shadcn/ui types omit autoSaveId, but the underlying library supports it perfectly */}
-      <ResizablePanelGroup autoSaveId="job-board-panel" direction="horizontal">
+      <ResizablePanelGroup id="job-board-panel" orientation="horizontal">
         {/* Removed 'id' and 'order' - it naturally becomes Panel 1 */}
-        <ResizablePanel defaultSize={60} minSize={30}>
+        <ResizablePanel defaultSize="60%" minSize="30%">
           <div className="p-4 h-screen overflow-y-auto">
             <JobListingItems searchParams={searchParams} params={params} />
           </div>
@@ -74,7 +75,7 @@ export default function JobListingPage({
           <>
             <ResizableHandle withHandle className="mx-2" />
 
-            <ResizablePanel defaultSize={40} minSize={30}>
+            <ResizablePanel defaultSize="40%" minSize="30%">
               <div className="p-4 h-screen overflow-y-auto">
                 <Suspense fallback={<LoadingSpinner />}>
                   <JobListingDetails
@@ -101,6 +102,7 @@ async function JobListingDetails({
   const { jobListingId } = await params;
   const resolvedSearchParams = await searchParams; // Safely await this at the top!
 
+  if (!z.uuid().safeParse(jobListingId).success) notFound();
   const jobListing = await getJobListing(jobListingId);
   if (jobListing == null) return notFound();
 
@@ -202,11 +204,12 @@ async function ApplyButton({ jobListingId }: { jobListingId: string }) {
       <div className="text-muted-foreground text-sm">
         You applied for this job{" "}
         {difference === 0 ? "today" : formatter.format(difference, "days")}
+        <Link className="block mt-2 underline" href={`/applications/${jobListingId}`}>View interview and feedback</Link>
       </div>
     )
   }
 
-  const userResume = await getUserResume(userId)
+  const userResume = await getResumeStatus(userId)
   if (userResume == null) {
     return (
       <Popover>
@@ -214,9 +217,13 @@ async function ApplyButton({ jobListingId }: { jobListingId: string }) {
           <Button>Apply</Button>
         </PopoverTrigger>
         <PopoverContent className="flex flex-col gap-2">
-          You need to create an account before applying for a job.
+          This job requires a résumé before you can apply.
           <Button asChild>
-            <Link href="/user-settings/resume">Upload Resume</Link>
+            <Link
+              href={`/user-settings/resume?jobListingId=${encodeURIComponent(jobListingId)}`}
+            >
+              Upload résumé
+            </Link>
           </Button>
         </PopoverContent>
       </Popover>
@@ -247,16 +254,6 @@ async function ApplyButton({ jobListingId }: { jobListingId: string }) {
 }
 
 
-async function getUserResume(userId: string) {
-  "use cache"
-  cacheTag(getUserResumeIdTag(userId))
-
-  return db.query.UserResumeTable.findFirst({
-    where: eq(UserResumeTable.userId, userId),
-  })
-}
-
-
 async function getJobListingApplication({
   jobListingId,
   userId,
@@ -268,6 +265,7 @@ async function getJobListingApplication({
   cacheTag(getJobListingApplicationIdTag({ jobListingId, userId }))
 
   return db.query.JobListingApplicationTable.findFirst({
+    columns: { createdAt: true },
     where: and(
       eq(JobListingApplicationTable.jobListingId, jobListingId),
       eq(JobListingApplicationTable.userId, userId)
@@ -284,8 +282,12 @@ async function getJobListing(id: string) {
   const listing = await db.query.JobListingTable.findFirst({
     where: and(
       eq(JobListingTable.id, id),
-      eq(JobListingTable.status, "published"),
+      publicVacancy(),
     ),
+    columns: {
+      reviewRequest: false, requestedBy: false, reviewToken: false, reviewerId: false,
+      approvalNote: false, approvedBy: false,
+    },
     with: {
       organization: {
         columns: {

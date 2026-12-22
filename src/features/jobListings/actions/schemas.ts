@@ -13,7 +13,7 @@ export const jobListingSchema = z
     experienceLevel: z.enum(experienceLevels),
     locationRequirement: z.enum(locationRequirements),
     type: z.enum(jobListingTypes),
-    wage: z.coerce.number().int().positive().min(1).nullable().optional(),
+    wage: z.coerce.number<number>().int().positive().min(1).nullable().optional(),
     wageInterval: z.enum(wageIntervals).nullable(),
     district: z
       .string()

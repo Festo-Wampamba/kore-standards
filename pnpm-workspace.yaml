@@ -1,15 +1,25 @@
 allowBuilds:
+  onnxruntime-node: false
+  core-js: false
   '@clerk/shared': false
-  es5-ext: false
   esbuild: false
   inngest-cli: true
   protobufjs: false
   sharp: false
   unrs-resolver: false
 
-ignoredBuiltDependencies:
-  - sharp
-  - unrs-resolver
+# Security fixes for transitive dependencies. Scope breaking changes to affected ranges.
 
-onlyBuiltDependencies:
-  - inngest-cli
+minimumReleaseAgeExclude:
+  - inngest-cli@1.59.0
+  - minimatch@11.0.20
+  - '@huggingface/tokenizers@0.3.0'
+
+overrides:
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
+  'inngest-cli>adm-zip': 0.6.1
+  '@tailwindcss/typography>postcss-selector-parser': 6.1.5
+  'cross-spawn@^7.0.0': 7.1.1
+  'glob@10': 14.0.6
+  'minimatch@>=7 <11.0.10': 11.0.20
+  '@opentelemetry/api': 1.9.0

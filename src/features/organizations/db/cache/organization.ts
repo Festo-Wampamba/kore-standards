@@ -10,6 +10,6 @@ export function getOrganizationIdTag(id: string) {
 }
 
 export function revalidateOrganizationCache(id: string) {
-    revalidateTag(getOrganizationGlobalTag(), "default");
-    revalidateTag(getOrganizationIdTag(id), "default");
+    revalidateTag(getOrganizationGlobalTag(), { expire: 0 });
+    revalidateTag(getOrganizationIdTag(id), { expire: 0 });
 }

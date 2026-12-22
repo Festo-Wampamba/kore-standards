@@ -2,13 +2,15 @@
 
 This document tracks code review suggestions that were acknowledged but deferred or declined for valid reasons during the development phase. This serves as a reference for future consideration.
 
+Current product and data-boundary decisions are in [PRODUCT_VISION.md](./PRODUCT_VISION.md) and [ARCHITECTURE.md](./ARCHITECTURE.md); delivery gates are in [ROADMAP.md](./ROADMAP.md). This ledger preserves review history and does not override current code or the Phase 1 baseline.
+
 ---
 
 ## 📋 Deferred Improvements (To Implement Later)
 
 ### 1. Missing Error Handling Around Environment Variables
 
-**From Code Review:** [Code Review Report - Issue #7](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
+**Historical review item:** Issue #7
 
 **Category:** Developer Experience  
 **Priority:** Medium  
@@ -38,14 +40,14 @@ export const env = createEnv({...})
 
 ### 2. Inconsistent Index Strategy
 
-**From Code Review:** [Code Review Report - Issue #8](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
+**Historical review item:** Issue #8
 
 **Category:** Performance Optimization  
 **Priority:** Medium  
-**Status:** ✅ PLANNED FOR IMPLEMENTATION
+**Status:** ✅ IMPLEMENTED IN CURRENT SCHEMA; monitor usage before adding more
 
 **Original Issue:**
-Only one index on `job_listings.district`. Missing indexes on commonly queried fields like `status`, `organizationId`, and `postedAt`.
+Historical issue: the review saw only a district index. The current schema now includes status, organization, posted-at, city/district, and composite indexes.
 
 **Decision:**
 Will implement comprehensive indexing strategy as outlined in the suggested approach.
@@ -67,24 +69,24 @@ Add indexes to `src/drizzle/schema/jobListing.ts`:
 ];
 ```
 
-**Timeline:** Before beta deployment  
+**Timeline:** Before the launch gate
 **Reason for Deferral:** Development database is small; indexes will be added when query performance becomes measurable and optimizable.
 
 ---
 
 ### 3. Missing Cascade Delete Documentation
 
-**From Code Review:** [Code Review Report - Issue #10](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
+**Historical review item:** Issue #10
 
 **Category:** Documentation  
 **Priority:** Low-Medium  
-**Status:** ✅ PLANNED FOR IMPLEMENTATION
+**Status:** ✅ IMPLEMENTED IN CURRENT SCHEMA
 
 **Original Issue:**
 Cascade delete behavior (`onDelete: "cascade"`) is not documented, making it unclear what happens when parent records are deleted.
 
 **Decision:**
-Add inline comments to schema files explaining cascade behavior.
+Inline comments document the cascade behavior in the job-listing and application schemas. Migration `0002_identity_cleanup.sql` also aligns resume, notification, and organization settings foreign keys with the cascade policy; verify retention and deletion behavior before launch.
 
 **Implementation Plan:**
 
@@ -117,8 +119,8 @@ export const JobListingApplicationTable = pgTable("job_listing_applications", {
 });
 ```
 
-**Timeline:** Next documentation update cycle  
-**Reason for Deferral:** Low priority; behavior is standard and expected, but documentation will improve maintainability.
+**Timeline:** Verify with the retention and deletion policy
+**Reason for Deferral:** The migration is present; product/privacy review must confirm that cascading identity cleanup is intended.
 
 ---
 
@@ -126,7 +128,7 @@ export const JobListingApplicationTable = pgTable("job_listing_applications", {
 
 ### 1. Database Connection Pool Configuration
 
-**From Code Review:** [Code Review Report - Issue #4](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
+**Historical review item:** Issue #4
 
 **Category:** Performance & Production Readiness  
 **Priority:** High (for production)  
@@ -146,11 +148,11 @@ Database connection not using explicit connection pool configuration, which coul
 - Production deployment will use cloud-managed databases with separate connection pooling requirements
 
 **Production Implementation:**
-Detailed implementation plan documented in [PRODUCTION_TODO.md - Section 5](file:///home/festo/kore-standards/PRODUCTION_TODO.md)
+Detailed implementation plan documented in [PRODUCTION_TODO.md - Section 5](./PRODUCTION_TODO.md#5-database-connection-pooling)
 
 **Revisit When:**
 
-- Deploying to staging environment
+- Preparing a production-like rehearsal
 - Planning production infrastructure
 - Load testing begins
 
@@ -158,7 +160,7 @@ Detailed implementation plan documented in [PRODUCTION_TODO.md - Section 5](file
 
 ### 2. Security: Database Credentials in Connection String
 
-**From Code Review:** [Code Review Report - Issue #9](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
+**Historical review item:** Issue #9
 
 **Category:** Security  
 **Priority:** Medium (for production)  
@@ -180,13 +182,13 @@ Database connection string contains credentials in plain text. In production, th
 **Production Implementation:**
 Detailed security enhancements documented in:
 
-- [PRODUCTION_TODO.md - Section 1: Database Connection Security](file:///home/festo/kore-standards/PRODUCTION_TODO.md#1-database-connection-security-ssltls)
-- [PRODUCTION_TODO.md - Section 2: Credential Management](file:///home/festo/kore-standards/PRODUCTION_TODO.md#2-credential-management--secrets-rotation)
-- [PRODUCTION_TODO.md - Section 3: Logging Prevention](file:///home/festo/kore-standards/PRODUCTION_TODO.md#3-database-connection-string-logging-prevention)
+- [PRODUCTION_TODO.md - Section 1: Database Connection Security](./PRODUCTION_TODO.md#1-database-connection-security-ssltls)
+- [PRODUCTION_TODO.md - Section 2: Credential Management](./PRODUCTION_TODO.md#2-credential-management--secrets-rotation)
+- [PRODUCTION_TODO.md - Section 3: Logging Prevention](./PRODUCTION_TODO.md#3-database-connection-string-logging-prevention)
 
 **Revisit When:**
 
-- Setting up staging environment
+- Preparing a production-like rehearsal
 - Preparing for production deployment
 - Security audit phase begins
 
@@ -198,7 +200,7 @@ Detailed security enhancements documented in:
 
 **From Code Review:** Comment on "MEDIUM-PRIORITY ISSUES"
 
-**Status:** ✅ IN PROGRESS
+**Status:** ✅ DOCUMENTED; keep synchronized with the current baseline
 
 **Tasks:**
 
@@ -213,9 +215,8 @@ Detailed security enhancements documented in:
    - Added inline comments in `server.ts`
 
 3. **Cascade Delete Documentation**
-   - Status: ⏸️ Planned
-   - Will add inline comments to schema files
-   - Timeline: Next documentation cycle
+   - Status: ✅ Comments and `0002_identity_cleanup.sql` added
+   - Verify retention and deletion behavior before launch
 
 ---
 
@@ -223,7 +224,7 @@ Detailed security enhancements documented in:
 
 ### 1. Fix Critical Bug: OrganizationUserSettings Field Naming
 
-**From Code Review:** [Code Review Report - Issue #1](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
+**Historical review item:** Issue #1
 
 **Status:** ✅ FIXED
 
@@ -233,13 +234,13 @@ Detailed security enhancements documented in:
 - Updated primary key reference
 - Fixed file: `src/drizzle/schema/organizationUserSettings.ts`
 
-**Commit:** [Pending - will be committed with batch of fixes]
+**Commit:** Historical batch; verify the current tree before relying on this note.
 
 ---
 
 ### 2. Fix Critical Bug: Wrong Field Mapping in Relations
 
-**From Code Review:** [Code Review Report - Issue #2](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
+**Historical review item:** Issue #2
 
 **Status:** ✅ FIXED
 
@@ -266,32 +267,30 @@ organization: one(OrganizationTable, {
 }),
 ```
 
-**Commit:** [Pending - will be committed with batch of fixes]
+**Commit:** Historical batch; verify the current tree before relying on this note.
 
 ---
 
 ### 3. Downgrade Zod to Stable Version
 
-**From Code Review:** [Code Review Report - Issue #5](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
+**Historical review item:** Issue #5
 
 **Status:** ✅ IMPLEMENTED
 
 **Changes Made:**
 
-- Changed `zod` version from `^4.3.6` to `^3.23.8` (latest stable v3)
+- Upgraded `zod` to the stable Zod 4 line
 - Updated file: `package.json`
 
-**Reason:** Ensure compatibility with `@t3-oss/env-nextjs` and avoid potential breaking changes in Zod v4 beta.
+**Reason:** Keep runtime validation on the supported stable release while the Clerk and Inngest integrations are upgraded.
 
-**Next Step:** Run `pnpm install` to update dependencies
-
-**Commit:** [Pending - will be committed with batch of fixes]
+**Commit:** Historical batch; verify the current tree before relying on this note.
 
 ---
 
 ### 4. Create .env.example File
 
-**From Code Review:** [Code Review Report - Issue #3](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
+**Historical review item:** Issue #3
 
 **Status:** ✅ CREATED
 
@@ -305,45 +304,46 @@ DB_PASSWORD=your_password_here
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=kore_standards
+CLERK_SECRET_KEY=your_clerk_secret_key
+CLERK_WEBHOOK_SECRET=your_clerk_webhook_secret
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
+NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
+NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/
+NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/
 ```
 
 **Benefit:** New developers can now easily set up their environment by copying this template.
 
-**Commit:** [Pending - will be committed with batch of fixes]
+**Commit:** Historical batch; verify the current tree before relying on this note.
 
 ---
 
-## 📊 Summary Statistics
+## 📊 Status summary
 
-| Category        | Total  | Implemented | Deferred | Declined | In Progress |
-| --------------- | ------ | ----------- | -------- | -------- | ----------- |
-| Critical Bugs   | 2      | 2           | 0        | 0        | 0           |
-| High Priority   | 3      | 2           | 0        | 1        | 0           |
-| Medium Priority | 5      | 2           | 2        | 1        | 0           |
-| **Total**       | **10** | **6**       | **2**    | **2**    | **0**       |
+The original counts were a February 2026 snapshot and are retired. Current status is per item above: schema indexing and cascade comments are implemented; connection pooling and production credential hardening remain launch work.
 
-**Implementation Rate:** 60% (6/10 immediately implemented)  
-**Deferred to Production:** 40% (4/10 scheduled for production phase)
+The current migration journal also includes `0002_identity_cleanup.sql`; apply it through `pnpm db:migrate` rather than recreating identity data manually.
 
 ---
 
 ## 🎯 Next Review Cycle
 
-**Planned For:** Before Beta Deployment
+**Planned For:** Before the launch gate in [ROADMAP.md](./ROADMAP.md)
 
 **Focus Areas:**
 
 1. Re-evaluate deferred performance improvements
-2. Implement database indexing strategy
-3. Add cascade delete documentation
-4. Security audit preparation
+2. Verify data retention and deletion behavior
+3. Prepare the production security audit
 
 ---
 
-**Last Updated:** 2026-02-05  
+**Last Updated:** Phase 1 stabilization review
 **Maintained By:** Development Team  
 **Related Documents:**
 
-- [Code Review Report](file:///home/festo/.gemini/antigravity/brain/fef3ff75-4d95-4804-9f9a-5dfdc3e86236/code_review.md)
-- [Production TODO](file:///home/festo/kore-standards/PRODUCTION_TODO.md)
-- [System Engineer Guidelines](file:///home/festo/kore-standards/system-engineer.md)
+- Historical code review report (local artifact; not required for current setup)
+- [Production TODO](./PRODUCTION_TODO.md)
+- [Product vision](./PRODUCT_VISION.md)
+- [Architecture](./ARCHITECTURE.md)
+- [Roadmap](./ROADMAP.md)

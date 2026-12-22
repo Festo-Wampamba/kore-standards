@@ -1,0 +1,33 @@
+import { candidateUpdates } from "./workflow"
+
+const labels = {
+  schedule: "Interview scheduled", cancel: "Interview cancelled", interviewed: "Interview feedback",
+  hired: "Hired", denied: "Not selected",
+}
+const format = new Intl.DateTimeFormat("en-UG", {
+  timeZone: "Africa/Kampala", dateStyle: "medium", timeStyle: "short",
+})
+
+export async function CandidateUpdates({ userId, jobId, employer }: {
+  userId: string; jobId: string; employer: string
+}) {
+  const [latest, ...past] = await candidateUpdates(userId,jobId)
+  function entry(event: typeof latest) {
+    return <li key={event.version} className="space-y-2 break-words">
+      <h3 className="font-semibold">{labels[event.kind]}</h3>
+      {event.scheduledAt && <p className="font-medium">
+        <time dateTime={event.scheduledAt.toISOString()}>{format.format(event.scheduledAt)} EAT</time>
+      </p>}
+      <p className="whitespace-pre-wrap">{event.message}</p>
+      <p className="text-sm text-muted-foreground">Posted {format.format(event.createdAt)} EAT</p>
+    </li>
+  }
+  return <section aria-label="Employer updates" className="space-y-4 rounded-xl border p-5">
+    <h2 className="text-lg font-semibold">Updates from {employer}</h2>
+    {latest ? <ul>{entry(latest)}</ul> : <p>KORE introduced you to this employer. Check here for interview details and feedback.</p>}
+    {past.length > 0 && <details>
+      <summary className="cursor-pointer text-sm">Previous updates ({past.length})</summary>
+      <ol className="mt-3 space-y-4 text-sm">{past.map(entry)}</ol>
+    </details>}
+  </section>
+}

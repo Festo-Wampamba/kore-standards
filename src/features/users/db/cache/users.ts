@@ -10,6 +10,6 @@ export function getUserIdTag(id: string) {
 }
 
 export function revalidateUserCache(id: string) {
-    revalidateTag(getUserGlobalTag(), "default");
-    revalidateTag(getUserIdTag(id), "default");
+    revalidateTag(getUserGlobalTag(), { expire: 0 });
+    revalidateTag(getUserIdTag(id), { expire: 0 });
 }

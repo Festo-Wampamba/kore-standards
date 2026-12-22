@@ -1,4 +1,5 @@
-import { integer, pgEnum, pgTable, primaryKey, text, uuid, varchar } from "drizzle-orm/pg-core";
+import { ResumeFileTable } from "./userResume";
+import { integer, pgEnum, pgTable, timestamp, primaryKey, text, uuid, varchar } from "drizzle-orm/pg-core";
 import { JobListingTable } from "./jobListing";
 import { UserTable } from "./user";
 import { createdAt, updatedAt } from "../schemaHelpers";
@@ -17,8 +18,13 @@ export const JobListingApplicationTable = pgTable(
         // CASCADE DELETE: When a user account is deleted, all their job applications are automatically deleted
         userId: varchar().references(() => UserTable.id, { onDelete: "cascade" }).notNull(),
         coverLetter: text(),
+        resumeFileKey: varchar().references(() => ResumeFileTable.key),
         rating: integer(),
         stage: applicationStageEnum().notNull().default("applied"),
+        reviewedBy: varchar(),
+        reviewNote: text(),
+        introducedAt: timestamp({ withTimezone: true }),
+        stageChangedBy: varchar(),
         createdAt,
         updatedAt,
     },

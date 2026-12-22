@@ -1,4 +1,4 @@
-import { pgTable, varchar } from "drizzle-orm/pg-core";
+import { pgTable, timestamp, varchar } from "drizzle-orm/pg-core";
 import { createdAt, updatedAt } from "../schemaHelpers";
 import { relations } from "drizzle-orm";
 import { JobListingTable } from "./jobListing";
@@ -8,6 +8,8 @@ export const OrganizationTable = pgTable("organizations", {
     id: varchar().primaryKey(),
     name: varchar().notNull(),
     imageUrl: varchar(),
+    verifiedAt: timestamp({ withTimezone: true }),
+    verifiedBy: varchar(),
     createdAt,
     updatedAt,
 })

@@ -1,9 +1,12 @@
+import { ReviewNav } from "@/features/recruitment/ReviewNav"
+import { Suspense } from "react"
 import { AppSidebar } from "@/components/sidebar/AppSidebar";
 import { SidebarNavMenuGroup } from "@/components/sidebar/SidebarNavMenuGroup";
 import { SidebarUserButton } from "@/features/users/components/SidebarUserButton";
 import {
-  BrainCogIcon,
   ClipboardListIcon,
+  FilesIcon,
+  SearchIcon,
   LayoutDashboardIcon,
   LogInIcon,
 } from "lucide-react";
@@ -21,15 +24,13 @@ export default function JobSeekerLayout({
       content={
         <>
           {sidebar}
+          <Suspense><ReviewNav /></Suspense>
           <SidebarNavMenuGroup
             className="mt-auto"
             items={[
               { href: "/", icon: <ClipboardListIcon />, label: "Job Board" },
-              {
-                href: "/ai-search",
-                icon: <BrainCogIcon />,
-                label: "AI Search",
-              },
+              { href: "/ai-search", icon: <SearchIcon />, label: "AI job search" },
+              { href: "/applications", icon: <FilesIcon />, label: "My applications", authStatus: "signed-in" },
               {
                 href: "/employer",
                 icon: <LayoutDashboardIcon />,

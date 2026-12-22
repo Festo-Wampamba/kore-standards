@@ -1,3 +1,4 @@
+import { publicVacancy } from "@/features/recruitment/visibility"
 // src/app/(job-seeker)/_shared/JobListingItems.tsx
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -24,7 +25,7 @@ import { Suspense } from "react";
 import { JobListingDate } from "./JobListingDate";
 import { JobListingBadges } from "@/features/jobListings/components/JobListingBadges";
 import z from "zod";
-import { cacheTag } from "next/dist/server/use-cache/cache-tag";
+import { cacheTag } from "next/cache";
 import { getJobListingsGlobalTag } from "@/features/jobListings/db/cache/jobListings";
 import { getOrganizationIdTag } from "@/features/organizations/db/cache/organization";
 
@@ -33,7 +34,9 @@ type Props = {
   params?: Promise<{ jobListingId: string }>;
 };
 
+const pageSize = 20;
 const searchParamsSchema = z.object({
+  page: z.coerce.number().int().min(1).max(10000).catch(1),
   title: z.string().optional().catch(undefined),
   city: z.string().optional().catch(undefined),
   district: z.string().optional().catch(undefined), // Replaced state with district
@@ -42,7 +45,7 @@ const searchParamsSchema = z.object({
   type: z.enum(jobListingTypes).optional().catch(undefined),
   // Transform guarantees this always becomes an array, even if it's a single string in the URL
   jobIds: z
-    .union([z.string(), z.array(z.string())])
+    .union([z.uuid(), z.array(z.uuid())])
     .optional()
     .transform((val) => (Array.isArray(val) ? val : val ? [val] : undefined))
     .catch(undefined),
@@ -66,17 +69,22 @@ async function SuspendedComponent({ searchParams, params }: Props) {
   // 2. Pass the strongly-typed parsed parameters to the database function
   const jobListings = await getJobListings(parsedParams, jobListingId);
 
+  const { page } = parsedParams;
+  const pageUrl = (n: number) => "/?" + convertSearchParamsToString({ ...search, page: String(n) });
   if (jobListings.length === 0) {
     return (
-      <div className="text-muted-foreground p-4">No job listings found</div>
+      <div className="text-muted-foreground p-4">
+        No job listings found. {page > 1 && <Link className="underline" href={pageUrl(1)}>First page</Link>}
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      {jobListings.map((jobListing) => (
+      {jobListings.slice(0, pageSize).map((jobListing) => (
         <Link
           className="block"
+          prefetch={false}
           key={jobListing.id}
           href={`/job-listings/${jobListing.id}?${convertSearchParamsToString(search)}`}
         >
@@ -86,6 +94,15 @@ async function SuspendedComponent({ searchParams, params }: Props) {
           />
         </Link>
       ))}
+      {(page > 1 || jobListings.length > pageSize) && (
+        <nav className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm" aria-label="Job results">
+          {page > 1 && <Link prefetch={false} className="underline" href={pageUrl(page - 1)}>Previous</Link>}
+          <span>Page {page}</span>
+          {jobListings.length > pageSize && page < 10000 && (
+            <Link prefetch={false} className="underline" href={pageUrl(page + 1)}>Next</Link>
+          )}
+        </nav>
+      )}
     </div>
   );
 }
@@ -211,15 +228,19 @@ async function getJobListings(
 
   const data = await db.query.JobListingTable.findMany({
     where: or(
-      jobListingId
+      jobListingId && z.uuid().safeParse(jobListingId).success
         ? and(
-            eq(JobListingTable.status, "published"),
+            publicVacancy(),
             eq(JobListingTable.id, jobListingId),
           )
         : undefined,
       // Drizzle handles an array of conditions perfectly here
-      and(eq(JobListingTable.status, "published"), ...whereConditions),
+      and(publicVacancy(), ...whereConditions),
     ),
+    columns: {
+      id: true, title: true, district: true, city: true, wage: true, wageInterval: true,
+      experienceLevel: true, type: true, postedAt: true, locationRequirement: true, isFeatured: true,
+    },
     with: {
       organization: {
         columns: {
@@ -229,7 +250,9 @@ async function getJobListings(
         },
       },
     },
-    orderBy: [desc(JobListingTable.isFeatured), desc(JobListingTable.postedAt)],
+    orderBy: [desc(JobListingTable.isFeatured), desc(JobListingTable.postedAt), desc(JobListingTable.id)],
+    limit: pageSize + 1,
+    offset: (parsedParams.page - 1) * pageSize,
   });
 
   data.forEach(listing => {

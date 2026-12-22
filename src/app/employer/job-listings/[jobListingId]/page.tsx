@@ -1,3 +1,5 @@
+import { EmployerReview } from "@/features/recruitment/Applicants"
+import { employerListing } from "@/app/employer/_routing"
 import { ActionButton } from "@/components/ActionButton";
 import { AsyncIf } from "@/components/AsyncIf";
 import { MarkdownPartial } from "@/components/markdown/MarkdownPartial";
@@ -9,15 +11,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { db } from "@/drizzle/db";
-import { JobListingStatus, JobListingTable } from "@/drizzle/schema";
+import { JobListingStatus } from "@/drizzle/schema";
 import {
   deleteJobListing,
   toggleJobListingFeatured,
   toggleJobListingStatus,
 } from "@/features/jobListings/actions/actions";
 import { JobListingBadges } from "@/features/jobListings/components/JobListingBadges";
-import { getJobListingIdTag } from "@/features/jobListings/db/cache/jobListings";
 import { formatJobListingStatus } from "@/features/jobListings/lib/formatters";
 import {
   hasReachedMaxFeaturedJobListings,
@@ -26,7 +26,6 @@ import {
 import { getNextJobListingStatus } from "@/features/jobListings/lib/utils";
 import { getCurrentOrganization } from "@/services/clerk/lib/getCurrentAuth";
 import { hasOrgUserPermission } from "@/services/clerk/lib/orgUserPermissions";
-import { and, eq } from "drizzle-orm";
 import {
   EditIcon,
   EyeIcon,
@@ -35,9 +34,8 @@ import {
   StarOffIcon,
   Trash2Icon
 } from "lucide-react";
-import { cacheTag } from "next/dist/server/use-cache/cache-tag";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { ReactNode, Suspense } from "react";
 
 type Props = {
@@ -54,11 +52,11 @@ export default function JobListingPage(props: Props) {
 
 async function SuspendedPage({ params }: Props) {
   const { orgId } = await getCurrentOrganization();
-  if (orgId == null) return null;
+  if (orgId == null) redirect("/organization/select");
 
   const { jobListingId } = await params;
-  const jobListing = await getJobListing(jobListingId, orgId);
-  if (jobListing == null) return notFound();
+  const jobListing = await employerListing(jobListingId, orgId);
+  if (jobListing == null) return redirect("/employer");
 
   return (
     <div className="space-y-6 max-w-6xl max-auto p-4 @container">
@@ -115,6 +113,7 @@ async function SuspendedPage({ params }: Props) {
         }
         dialogTitle="Job Description"
       />
+      <EmployerReview job={jobListing} />
     </div>
   );
 }
@@ -264,16 +263,4 @@ function featuredToggleButtonText(isFeatured: boolean) {
       Feature
     </>
   );
-}
-
-async function getJobListing(id: string, orgId: string) {
-  "use cache";
-  cacheTag(getJobListingIdTag(id));
-
-  return db.query.JobListingTable.findFirst({
-    where: and(
-      eq(JobListingTable.id, id),
-      eq(JobListingTable.organizationId, orgId),
-    ),
-  });
 }

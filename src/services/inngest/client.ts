@@ -1,29 +1,12 @@
-import { DeletedObjectJSON, OrganizationJSON, UserJSON } from "@clerk/nextjs/server";
-import { EventSchemas, Inngest } from "inngest";
+import { Inngest, eventType } from "inngest"
+import { z } from "zod"
 
-type ClerkWebhookData<T> = {
-    data: {
-        data: T
-        raw: string
-        headers: Record<string, string>
-    }
-}
+export const inngest = new Inngest({ id: "kore-standards" })
 
-type Events = {
-    "clerk/user.created": ClerkWebhookData<UserJSON>
-    "clerk/user.updated": ClerkWebhookData<UserJSON>
-    "clerk/user.deleted": ClerkWebhookData<DeletedObjectJSON>
-    "clerk/organization.created": ClerkWebhookData<OrganizationJSON>
-    "clerk/organization.updated": ClerkWebhookData<OrganizationJSON>
-    "clerk/organization.deleted": ClerkWebhookData<DeletedObjectJSON>
-    "app/jobListingApplication.created": {
-        data: {
-            jobListingId: string
-            userId: string
-        }
-    }
-}
+export const applicationCreated = eventType("app/jobListingApplication.created", {
+  schema: z.object({ jobListingId: z.uuid(), userId: z.string().min(1) }),
+})
 
-// Create a client to send and receive events
-export const inngest = new Inngest({ id: "kore-standards", schemas: new EventSchemas().fromRecord<Events>(),
-});
+export const resumeUploaded = eventType("app/resume.uploaded", {
+  schema: z.object({ userId: z.string().min(1), key: z.uuid() }),
+})

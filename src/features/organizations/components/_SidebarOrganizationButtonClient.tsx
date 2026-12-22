@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
 import { SignOutButton } from "@/services/clerk/components/AuthButton"
 import { useClerk } from "@clerk/nextjs"
-import { ArrowLeftRightIcon, Building2Icon, ChevronsUpDown, CreditCardIcon, LogOutIcon, UserRoundCog } from "lucide-react"
+import { ArrowLeftRightIcon, Building2Icon, ChevronsUpDown, CreditCardIcon, LogOutIcon, UserRoundCogIcon } from "lucide-react"
 import Link from "next/link"
 
 type User = {
@@ -56,8 +56,8 @@ export function SidebarOrganizationButtonClient({
                     <Building2Icon className="mr-1" /> Manage Organization
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                    <Link href="/employer/user-settings">
-                    <UserRoundCog className="mr-1" /> User Settings
+                    <Link href="/employer/user-settings" onClick={() => setOpenMobile(false)}>
+                        <UserRoundCogIcon className="mr-1" /> User Settings
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>

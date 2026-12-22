@@ -12,3 +12,21 @@ export async function insertUserNotificationSettings(
 
   revalidateUserNotificationSettingsCache(settings.userId);
 }
+
+export async function updateUserNotificationSettings(
+  userId: string,
+  settings: Omit<
+    typeof UserNotificationSettingsTable.$inferInsert,
+    "userId" | "createdAt" | "updatedAt"
+  >,
+): Promise<void> {
+  await db
+    .insert(UserNotificationSettingsTable)
+    .values({ userId, ...settings })
+    .onConflictDoUpdate({
+      target: UserNotificationSettingsTable.userId,
+      set: { ...settings, updatedAt: new Date() },
+    });
+
+  revalidateUserNotificationSettingsCache(userId);
+}

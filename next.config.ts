@@ -1,10 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
-
-  experimental: {},
+  serverExternalPackages: ["onnxruntime-node", "@huggingface/tokenizers"],
+  partialPrefetching: true,
 };
 
 export default nextConfig;

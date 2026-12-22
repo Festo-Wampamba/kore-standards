@@ -2,6 +2,8 @@
 
 Thank you for your interest in contributing to **Kore-Standards**! This document provides guidelines and best practices for contributing to the project.
 
+Current product, architecture, and delivery decisions live in [PRODUCT_VISION.md](./PRODUCT_VISION.md), [ARCHITECTURE.md](./ARCHITECTURE.md), and [ROADMAP.md](./ROADMAP.md). This file is the contribution workflow; [DEV_NOTES.md](./DEV_NOTES.md) is the operational reference.
+
 ---
 
 ## 📋 Table of Contents
@@ -32,10 +34,12 @@ We are committed to providing a welcoming and inclusive environment. Please be r
 
 Before contributing, ensure you have:
 
-- **Node.js** v18+ - [Download](https://nodejs.org/)
-- **pnpm** - Install via `npm install -g pnpm`
+- **Node.js 24.24.0 LTS** - [Download](https://nodejs.org/)
+- **pnpm** at the version declared by `packageManager` in `package.json`
 - **Docker Desktop** - [Download](https://www.docker.com/products/docker-desktop/)
 - **Git** - [Download](https://git-scm.com/)
+
+The Phase 1 toolchain pins TypeScript 6.0.3. Use the `packageManager` and `engines` fields in `package.json` as the source of truth rather than installing a global substitute.
 
 ### First-Time Setup
 
@@ -70,7 +74,7 @@ Before contributing, ensure you have:
    cp .env.example .env
    ```
 
-   Edit `.env` with your local configuration:
+   Edit `.env` with the database and Clerk configuration required by T3 Env:
 
    ```env
    DB_USER=postgres
@@ -78,12 +82,18 @@ Before contributing, ensure you have:
    DB_NAME=kore_standards
    DB_HOST=localhost
    DB_PORT=5432
+   CLERK_SECRET_KEY=your_clerk_secret_key
+   CLERK_WEBHOOK_SECRET=your_clerk_webhook_secret
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
+   NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
+   NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/
+   NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/
    ```
 
 6. **Start PostgreSQL Database**:
 
    ```bash
-   pnpm db:up
+   docker compose up -d
    ```
 
 7. **Run Database Migrations**:
@@ -92,13 +102,15 @@ Before contributing, ensure you have:
    pnpm db:migrate
    ```
 
+   Apply the complete journal, including `src/drizzle/migrations/0002_identity_cleanup.sql`; do not skip or rename a checked-in migration.
+
 8. **Start Development Server**:
 
    ```bash
    pnpm dev
    ```
 
-   Open [http://localhost:3000](http://localhost:3000) to verify setup.
+   Open [http://localhost:3000](http://localhost:3000) to verify setup. `pnpm dev` also runs the predev Compose hook when Docker is available.
 
 ---
 
@@ -124,7 +136,7 @@ kore-standards/
 │   ├── data/env/            # Environment variable validation
 │   └── components/          # Reusable React components
 ├── public/                  # Static assets
-├── drizzle/                 # Drizzle migration files
+├── src/drizzle/migrations/  # Drizzle migration files
 ├── .env                     # Environment variables (DO NOT COMMIT)
 ├── package.json             # Dependencies and scripts
 └── tsconfig.json            # TypeScript configuration
@@ -136,11 +148,11 @@ kore-standards/
 
 ### Keep Your Branch Updated
 
-Always sync with the latest changes from `develop` before starting work:
+Always sync with the latest changes from `development` before starting work:
 
 ```bash
-git checkout develop
-git pull origin develop
+git checkout development
+git pull origin development
 ```
 
 ### Standard Workflow
@@ -149,7 +161,7 @@ git pull origin develop
 2. **Make Changes** and commit incrementally
 3. **Test Locally** (see [Testing Requirements](#testing-requirements))
 4. **Push to Remote**
-5. **Open a Pull Request** to `develop`
+5. **Open a Pull Request** to `development`
 6. **Address Review Feedback**
 7. **Merge** (requires at least 1 approval)
 
@@ -164,19 +176,19 @@ We use a **Feature Branch Workflow** with the following conventions:
 | Branch Type     | Prefix     | Example                     | Purpose                       |
 | :-------------- | :--------- | :-------------------------- | :---------------------------- |
 | **Main**        | `main`     | `main`                      | Production-ready code         |
-| **Development** | `develop`  | `develop`                   | Integration branch            |
+| **Development** | `development` | `development`           | Integration branch            |
 | **Feature**     | `feature/` | `feature/job-listing-page`  | New features                  |
 | **Bug Fix**     | `bug/`     | `bug/fix-login-redirect`    | Bug fixes                     |
 | **Chore**       | `chore/`   | `chore/update-dependencies` | Maintenance, cleanup, configs |
 
 ### Creating a New Branch
 
-**Always branch off from `develop`**, not `main`:
+**Always branch off from `development`**, not `main`:
 
 ```bash
-# 1. Switch to develop and pull latest changes
-git checkout develop
-git pull origin develop
+# 1. Switch to development and pull latest changes
+git checkout development
+git pull origin development
 
 # 2. Create your feature branch
 git checkout -b feature/your-feature-name
@@ -280,13 +292,13 @@ Closes #42"
    pnpm build         # Verify production build
    ```
 
-2. **Update from `develop`**:
+2. **Update from `development`**:
 
    ```bash
-   git checkout develop
-   git pull origin develop
+   git checkout development
+   git pull origin development
    git checkout your-branch
-   git merge develop
+   git merge development
    # Resolve any conflicts
    ```
 
@@ -299,7 +311,7 @@ Closes #42"
 
 1. Go to the GitHub repository
 2. Click **"New Pull Request"**
-3. Set **base branch** to `develop` (NOT `main`)
+3. Set **base branch** to `development` (NOT `main`)
 4. Set **compare branch** to your feature branch
 5. Fill out the PR template:
 
@@ -347,7 +359,7 @@ Relates to #456
 - [ ] Code follows project coding standards
 - [ ] Commit messages follow conventional commits format
 - [ ] Documentation updated (if applicable)
-- [ ] No merge conflicts with `develop`
+- [ ] No merge conflicts with `development`
 ```
 
 ### Review Process
@@ -363,8 +375,8 @@ Relates to #456
 Delete your feature branch to keep the repository clean:
 
 ```bash
-git checkout develop
-git pull origin develop
+git checkout development
+git pull origin development
 git branch -d feature/your-feature-name           # Delete local branch
 git push origin --delete feature/your-feature-name # Delete remote branch
 ```
@@ -499,19 +511,17 @@ export function Button({ variant = "primary", className, ...props }) {
 Before submitting a PR, verify:
 
 - [ ] **Development server runs** without errors (`pnpm dev`)
+- [ ] **Type checking passes** (`pnpm typecheck`)
 - [ ] **Production build succeeds** (`pnpm build`)
 - [ ] **Linting passes** (`pnpm lint`)
+- [ ] **Tests pass** (`pnpm test`)
 - [ ] **UI renders correctly** on desktop and mobile
 - [ ] **No console errors** in browser DevTools
 - [ ] **Database operations work** (if applicable)
 
-### Future Testing (Planned)
+### Test scripts
 
-We plan to implement:
-
-- **Unit Tests**: Using Jest or Vitest
-- **Integration Tests**: For API routes and database operations
-- **E2E Tests**: Using Playwright or Cypress
+The project uses the `pnpm test` entry point for the current test suite. Add focused unit, integration, or end-to-end coverage as the corresponding feature is introduced; do not claim coverage that has not run.
 
 ---
 
@@ -533,7 +543,7 @@ If you need to change the database schema:
    pnpm db:generate
    ```
 
-   This creates a new migration file in `drizzle/migrations/`.
+   This creates a new migration file in `src/drizzle/migrations/`.
 
 3. **Review the Migration**:
    Open the generated `.sql` file and verify it's correct.
@@ -542,8 +552,8 @@ If you need to change the database schema:
 
    ```bash
    # Reset database (WARNING: Destructive)
-   pnpm db:down
-   pnpm db:up
+   docker compose down
+   docker compose up -d
    pnpm db:migrate
    ```
 
@@ -565,7 +575,7 @@ If you need to change the database schema:
 ### Before Reporting
 
 1. **Search existing issues** to avoid duplicates
-2. **Verify the issue** on the latest `develop` branch
+2. **Verify the issue** on the latest `development` branch
 3. **Check troubleshooting** in `README.md`
 
 ### Creating an Issue
@@ -629,7 +639,7 @@ This section covers common Git issues you may encounter while contributing and h
 
 ### Committed to the Wrong Branch
 
-**Problem**: You made commits on `main` or `develop` instead of a feature branch.
+**Problem**: You made commits on `main` or `development` instead of a feature branch.
 
 **Solution 1: Move commits to a new branch**
 
@@ -638,7 +648,7 @@ This section covers common Git issues you may encounter while contributing and h
 git branch feature/your-feature-name
 
 # 2. Reset the current branch to the previous state
-git reset --hard origin/main  # or origin/develop
+git reset --hard origin/main  # or origin/development
 
 # 3. Switch to your new feature branch
 git checkout feature/your-feature-name
@@ -670,11 +680,11 @@ git reset --hard origin/main
 **Understanding the conflict markers**:
 
 ```
-<<<<<<< HEAD
+CURRENT_BRANCH
 Your current changes
-=======
-Incoming changes from develop
->>>>>>> develop
+INCOMING_BRANCH
+Incoming changes from development
+END_CONFLICT
 ```
 
 **Step-by-Step Resolution**:
@@ -730,7 +740,7 @@ git rebase --abort
 
 ### Pull Issues
 
-#### Issue 1: "Your branch is behind 'origin/develop'"
+#### Issue 1: "Your branch is behind 'origin/development'"
 
 **Problem**: Remote branch has new commits you don't have locally.
 
@@ -738,14 +748,14 @@ git rebase --abort
 
 ```bash
 # If you have no local commits:
-git pull origin develop
+git pull origin development
 
 # If you have local commits (recommended):
-git pull --rebase origin develop
+git pull --rebase origin development
 # Then resolve any conflicts if they appear
 ```
 
-#### Issue 2: "Your branch is ahead of 'origin/develop'"
+#### Issue 2: "Your branch is ahead of 'origin/development'"
 
 **Problem**: You have local commits not pushed to remote.
 
@@ -767,10 +777,10 @@ git push -u origin feature/your-feature-name
 
 ```bash
 # Option 1: Rebase (recommended, cleaner history)
-git pull --rebase origin develop
+git pull --rebase origin development
 
 # Option 2: Merge
-git pull origin develop
+git pull origin development
 
 # If you pushed commits earlier and need to force update (⚠️ CAUTION):
 git push --force-with-lease origin feature/your-feature-name
@@ -820,7 +830,7 @@ git push origin feature/your-feature-name
 
 ### Accidentally Pushed to Wrong Branch
 
-**Problem**: You pushed commits to `main` or `develop` instead of a feature branch.
+**Problem**: You pushed commits to `main` or `development` instead of a feature branch.
 
 **Solution**:
 
@@ -944,11 +954,11 @@ git remote add upstream https://github.com/Festo-Wampamba/kore-standards.git
 git fetch upstream
 
 # 3. Merge upstream changes into your local branch
-git checkout develop
-git merge upstream/develop
+git checkout development
+git merge upstream/development
 
 # 4. Push to your fork
-git push origin develop
+git push origin development
 ```
 
 ---
@@ -961,7 +971,7 @@ git push origin develop
 
 ```bash
 # If you want to discard changes made in detached state:
-git checkout develop
+git checkout development
 
 # If you want to keep changes:
 git checkout -b feature/new-branch-name  # Creates branch from current state
@@ -979,8 +989,8 @@ git push -u origin feature/new-branch-name
 git fetch origin
 
 # Compare your branch with remote
-git log origin/develop..HEAD       # Commits you have but remote doesn't
-git log HEAD..origin/develop       # Commits remote has but you don't
+git log origin/development..HEAD       # Commits you have but remote doesn't
+git log HEAD..origin/development       # Commits remote has but you don't
 
 # Visual comparison
 git log --oneline --graph --all -10
@@ -1036,25 +1046,19 @@ The reflog keeps commits for ~30 days even if they seem "deleted".
 
 ### Best Practices to Avoid Issues
 
-1. ✅ **Pull before you start working**: `git pull origin develop`
+1. ✅ **Pull before you start working**: `git pull origin development`
 2. ✅ **Commit frequently** with clear messages
 3. ✅ **Push regularly** to backup your work
-4. ✅ **Create branches from `develop`**, not `main`
+4. ✅ **Create branches from `development`**, not `main`
 5. ✅ **Use `--force-with-lease`** instead of `--force` when force-pushing
 6. ✅ **Communicate with team** before force-pushing shared branches
 7. ✅ **Test locally** before pushing
-8. ❌ **Never force-push to `main` or `develop`**
+8. ❌ **Never force-push to `main` or `development`**
 9. ❌ **Never commit directly to `main`**
 
 ---
 
-## �📞 Questions or Help?
-
-=======
-
 ## 📞 Questions or Help?
-
-> > > > > > > feature/employer-dashboard
 
 If you have questions about contributing:
 
@@ -1062,6 +1066,9 @@ If you have questions about contributing:
    - [README.md](./README.md) - Project overview and setup
    - [DEV_NOTES.md](./DEV_NOTES.md) - Technical notes and troubleshooting
    - [KEY_NOTES.md](./KEY_NOTES.md) - Lessons learned and solutions
+   - [PRODUCT_VISION.md](./PRODUCT_VISION.md) - Product direction and user safeguards
+   - [ARCHITECTURE.md](./ARCHITECTURE.md) - Data boundaries and assessment flow
+   - [ROADMAP.md](./ROADMAP.md) - Phase gates and evidence
 
 2. **Ask the Team**:
    - **Lead Developer**: Wampamba Festo - [GitHub](https://github.com/Festo-Wampamba)

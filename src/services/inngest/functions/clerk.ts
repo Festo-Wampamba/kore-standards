@@ -1,4 +1,5 @@
-import { Webhook } from "svix";
+import { eventType } from "inngest";
+import { signedEnvelope, verifyClerk } from "../verifyClerk";
 import { inngest } from "../client";
 import { env } from "@/data/env/server";
 import { NonRetriableError } from "inngest";
@@ -6,32 +7,22 @@ import { deleteUser, insertUser, updateUser } from "@/features/users/db/users";
 import { insertUserNotificationSettings } from "@/features/users/db/userNotificationSettings";
 import { deleteOrganization, insertOrganization, updateOrganization } from "@/features/organizations/db/users";
 
-function verifyWebhook({
-  raw,
-  headers,
-}: {
-  raw: string;
-  headers: Record<string, string>;
-}) {
-  return new Webhook(env.CLERK_WEBHOOK_SECRET).verify(raw, headers);
-}
-
 export const clerkCreateUser = inngest.createFunction(
-  { id: "clerk/create-db-user", name: "Clerk - Create DB User" },
   {
-    event: "clerk/user.created",
+    id: "clerk/create-db-user", name: "Clerk - Create DB User",
+    triggers: [eventType("clerk/user.created", { schema: signedEnvelope })],
   },
   async ({ event, step }) => {
-    await step.run("verify-webhook", async () => {
+    const payload = await step.run("verify-webhook", async () => {
       try {
-        verifyWebhook(event.data);
+        return verifyClerk(event.data, "user.created", env.CLERK_WEBHOOK_SECRET);
       } catch {
         throw new NonRetriableError("Invalid webhook");
       }
     });
 
     const userId = await step.run("create-user", async () => {
-      const userData = event.data.data;
+      const userData = payload;
       const email = userData.email_addresses.find(
         (email) => email.id === userData.primary_email_address_id,
       );
@@ -42,7 +33,7 @@ export const clerkCreateUser = inngest.createFunction(
 
       await insertUser({
         id: userData.id,
-        name: `${userData.first_name} ${userData.last_name}`,
+        name: [userData.first_name, userData.last_name].filter(Boolean).join(" ") || email.email_address,
         imageUrl: userData.image_url,
         email: email.email_address,
         createdAt: new Date(userData.created_at),
@@ -59,21 +50,21 @@ export const clerkCreateUser = inngest.createFunction(
 );
 
 export const clerkUpdateUser = inngest.createFunction(
-  { id: "clerk/update-db-user", name: "Clerk - Update DB User" },
   {
-    event: "clerk/user.updated",
+    id: "clerk/update-db-user", name: "Clerk - Update DB User",
+    triggers: [eventType("clerk/user.updated", { schema: signedEnvelope })],
   },
   async ({ event, step }) => {
-    await step.run("verify-webhook", async () => {
+    const payload = await step.run("verify-webhook", async () => {
       try {
-        verifyWebhook(event.data);
+        return verifyClerk(event.data, "user.updated", env.CLERK_WEBHOOK_SECRET);
       } catch {
         throw new NonRetriableError("Invalid webhook");
       }
     });
 
     await step.run("update-user", async () => {
-      const userData = event.data.data;
+      const userData = payload;
       const email = userData.email_addresses.find(
         (email) => email.id === userData.primary_email_address_id,
       );
@@ -83,7 +74,7 @@ export const clerkUpdateUser = inngest.createFunction(
       }
 
       await updateUser(userData.id, {
-        name: `${userData.first_name} ${userData.last_name}`,
+        name: [userData.first_name, userData.last_name].filter(Boolean).join(" ") || email.email_address,
         imageUrl: userData.image_url,
         email: email.email_address,
         updatedAt: new Date(userData.updated_at),
@@ -93,21 +84,21 @@ export const clerkUpdateUser = inngest.createFunction(
 );
 
 export const clerkDeleteUser = inngest.createFunction(
-  { id: "clerk/delete-db-user", name: "Clerk - Delete DB User" },
   {
-    event: "clerk/user.deleted",
+    id: "clerk/delete-db-user", name: "Clerk - Delete DB User",
+    triggers: [eventType("clerk/user.deleted", { schema: signedEnvelope })],
   },
   async ({ event, step }) => {
-    await step.run("verify-webhook", async () => {
+    const payload = await step.run("verify-webhook", async () => {
       try {
-        verifyWebhook(event.data);
+        return verifyClerk(event.data, "user.deleted", env.CLERK_WEBHOOK_SECRET);
       } catch {
         throw new NonRetriableError("Invalid webhook");
       }
     });
 
     await step.run("delete-user", async () => {
-      const { id } = event.data.data;
+      const { id } = payload;
 
       if (id == null) {
         throw new NonRetriableError("No id found");
@@ -122,21 +113,19 @@ export const clerkCreateOrganization = inngest.createFunction(
   {
     id: "clerk/create-db-organization",
     name: "Clerk - Create DB Organization",
-  },
-  {
-    event: "clerk/organization.created",
+    triggers: [eventType("clerk/organization.created", { schema: signedEnvelope })],
   },
   async ({ event, step }) => {
-    await step.run("verify-webhook", async () => {
+    const payload = await step.run("verify-webhook", async () => {
       try {
-        verifyWebhook(event.data);
+        return verifyClerk(event.data, "organization.created", env.CLERK_WEBHOOK_SECRET);
       } catch {
         throw new NonRetriableError("Invalid webhook");
       }
     });
 
     await step.run("create-organization", async () => {
-      const OrgData = event.data.data;
+      const OrgData = payload;
 
       await insertOrganization({
         id: OrgData.id,
@@ -150,21 +139,21 @@ export const clerkCreateOrganization = inngest.createFunction(
 );
 
 export const clerkUpdateOrganization = inngest.createFunction(
-  { id: "clerk/update-db-organization", name: "Clerk - Update DB Organization" },
   {
-    event: "clerk/organization.updated",
+    id: "clerk/update-db-organization", name: "Clerk - Update DB Organization",
+    triggers: [eventType("clerk/organization.updated", { schema: signedEnvelope })],
   },
   async ({ event, step }) => {
-    await step.run("verify-webhook", async () => {
+    const payload = await step.run("verify-webhook", async () => {
       try {
-        verifyWebhook(event.data);
+        return verifyClerk(event.data, "organization.updated", env.CLERK_WEBHOOK_SECRET);
       } catch {
         throw new NonRetriableError("Invalid webhook");
       }
     });
 
     await step.run("update-organization", async () => {
-      const orgData = event.data.data;
+      const orgData = payload;
 
       await updateOrganization(orgData.id, {
         name: orgData.name,
@@ -176,21 +165,21 @@ export const clerkUpdateOrganization = inngest.createFunction(
 );
 
 export const clerkDeleteOrganization = inngest.createFunction(
-  { id: "clerk/delete-db-organization", name: "Clerk - Delete DB Organization" },
   {
-    event: "clerk/organization.deleted",
+    id: "clerk/delete-db-organization", name: "Clerk - Delete DB Organization",
+    triggers: [eventType("clerk/organization.deleted", { schema: signedEnvelope })],
   },
   async ({ event, step }) => {
-    await step.run("verify-webhook", async () => {
+    const payload = await step.run("verify-webhook", async () => {
       try {
-        verifyWebhook(event.data);
+        return verifyClerk(event.data, "organization.deleted", env.CLERK_WEBHOOK_SECRET);
       } catch {
         throw new NonRetriableError("Invalid webhook");
       }
     });
 
     await step.run("delete-organization", async () => {
-      const { id } = event.data.data;
+      const { id } = payload;
 
       if (id == null) {
         throw new NonRetriableError("No id found");

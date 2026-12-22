@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
 import { SignOutButton } from "@/services/clerk/components/AuthButton"
 import { useClerk } from "@clerk/nextjs"
-import { ChevronsUpDown, LogOutIcon, SettingsIcon, UserIcon } from "lucide-react"
+import { BellIcon, ChevronsUpDown, FileTextIcon, LogOutIcon, UserIcon } from "lucide-react"
 import Link from "next/link"
 
 type User = {
@@ -50,8 +50,13 @@ export function SidebarUserButtonClient({
                     <UserIcon className="mr-1" /> Profile
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                    <Link href="/user-settings/notifications">
-                    <SettingsIcon className="mr-1" /> Settings
+                    <Link href="/user-settings/resume" onClick={() => setOpenMobile(false)}>
+                        <FileTextIcon className="mr-1" /> Résumé
+                    </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                    <Link href="/user-settings/notifications" onClick={() => setOpenMobile(false)}>
+                        <BellIcon className="mr-1" /> Notification settings
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />

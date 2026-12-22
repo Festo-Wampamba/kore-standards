@@ -1,0 +1,1 @@
+ALTER TABLE "user_resumes" ADD COLUMN "summaryState" varchar DEFAULT 'idle' NOT NULL;

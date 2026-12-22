@@ -3,17 +3,20 @@
 
 import { Badge } from "@/components/ui/badge"
 import { differenceInDays } from "date-fns"
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
+
+function subscribe(refresh: () => void) {
+  const timer = window.setInterval(refresh, 60_000)
+  return () => window.clearInterval(timer)
+}
 
 export function JobListingDate({ postedAt }: { postedAt: Date }) {
-  const [daysSincePosted, setDaysSincePosted] = useState<number | null>(null)
+  const daysSincePosted = useSyncExternalStore(
+    subscribe,
+    () => differenceInDays(postedAt, Date.now()),
+    () => null,
+  )
 
-  useEffect(() => {
-    // This runs safely in the browser, avoiding React Compiler errors
-    setDaysSincePosted(differenceInDays(postedAt, Date.now()))
-  }, [postedAt])
-
-  // Show a blank space or loading skeleton while calculating
   if (daysSincePosted === null) {
     return <span className="opacity-0">Loading...</span>
   }

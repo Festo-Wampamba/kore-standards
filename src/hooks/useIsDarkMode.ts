@@ -1,23 +1,13 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react"
 
+const query = "(prefers-color-scheme: dark)"
+
+function subscribe(refresh: () => void) {
+  const media = window.matchMedia(query)
+  media.addEventListener("change", refresh)
+  return () => media.removeEventListener("change", refresh)
+}
 
 export function useIsDarkMode() {
-    const [isDarkMode, setIsDarkMode] = useState(() => {
-        if (typeof window === "undefined") return false
-
-        return window.matchMedia("(prefers-color-scheme: dark").matches
-    })
-
-    useEffect(() => {
-        const controller = new AbortController()
-        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
-            setIsDarkMode(e.matches)
-        }, { signal: controller.signal })
-
-        return () => {
-            controller.abort()
-        }
-    }, [])
-
-    return isDarkMode
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false)
 }

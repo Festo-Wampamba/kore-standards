@@ -6,6 +6,8 @@
 **Period**: January 2026  
 **Status**: Development Phase
 
+This is a historical learning record, not the current implementation specification. For current decisions, use [PRODUCT_VISION.md](./PRODUCT_VISION.md), [ARCHITECTURE.md](./ARCHITECTURE.md), and [ROADMAP.md](./ROADMAP.md). The Phase 1 toolchain is Node.js 24.24.0, pnpm 12.30.1, TypeScript 6.0.3, stable Clerk/Inngest releases, and Zod 4.
+
 ---
 
 ## 📖 Overview
@@ -29,7 +31,7 @@ Throughout this project, I encountered challenges ranging from framework-specifi
 
 ---
 
-## 1. Next.js 16 Migration & Blocking Route Errors
+## 1. Next.js 16 Migration & Blocking Route Errors (historical)
 
 ### 🔴 The Challenge
 
@@ -44,7 +46,7 @@ The error occurred because Clerk's authentication components (`SignedOut`, `Sign
 
 **Additional complications**:
 
-- The `cacheComponents` configuration moved from `experimental` to stable in Next.js 16.1
+- The `cacheComponents` configuration moved from `experimental` to stable in Next.js 16
 - Functions using `"use cache"` directive now **must** be async
 - The `revalidateTag()` API changed to require a second argument (cacheLife profile)
 - Hydration mismatches occurring with Clerk's dark mode theme
@@ -59,7 +61,7 @@ The error occurred because Clerk's authentication components (`SignedOut`, `Sign
 2. **Next.js 16 Breaking Changes**:
    - `cacheComponents` is now a top-level configuration option, not experimental
    - All functions with `"use cache"` must be async, even if they don't await anything
-   - `revalidateTag()` now uses stale-while-revalidate (SWR) pattern with cache profiles
+   - `revalidateTag()` requires a cache profile; choose it according to freshness
 
 3. **React Suspense Boundaries**:
    - Suspense boundaries isolate components that need runtime data
@@ -98,8 +100,8 @@ export async function getCurrentAuth() {
 ```typescript
 // src/features/users/db/cache/users.ts
 export function revalidateUserCache(id: string): void {
-  revalidateTag(getUserGlobalTag(), "max"); // Added 'max' profile
-  revalidateTag(getUserIdTag(id), "max");
+  revalidateTag(getUserGlobalTag(), "default"); // Current profile for user data
+  revalidateTag(getUserIdTag(id), "default");
 }
 ```
 
@@ -261,35 +263,37 @@ export const clerkUserCreated = inngest.createFunction(
 );
 ```
 
-Fixed code:
+Historical fix (the current implementation verifies the signed Svix envelope before parsing it):
 
 ```typescript
-// src/services/inngest/functions/clerk.ts
-export const clerkUserCreated = inngest.createFunction(
-  { id: "clerk-user-created" },
-  { event: "clerk/user.created" },
-  async ({ event, step }) => {
-    const isValidRequest = await clerk.verifyToken(event.data.token, {
-      secretKey: process.env.CLERK_WEBHOOK_SECRET!, // ✅ Actual environment variable
-    });
-  },
-);
+// src/services/inngest/verifyClerk.ts
+export function verifyClerk(envelope, expected, secret) {
+  const { raw, headers } = signedEnvelope.parse(envelope);
+  new Webhook(secret).verify(raw, headers);
+  return parseExpectedPayload(raw, expected);
+}
+
+// Functions pass env.CLERK_WEBHOOK_SECRET and a typed event name.
 ```
 
 **Problem 3: Function Registration**
 
-Ensured the function was properly exported and registered:
+Ensured every function was exported and registered with the serve endpoint:
 
 ```typescript
 // src/app/api/inngest/route.ts
 import { serve } from "inngest/next";
 import { inngest } from "@/services/inngest/client";
-import { clerkUserCreated } from "@/services/inngest/functions/clerk";
+import {
+  clerkCreateOrganization, clerkUpdateOrganization, clerkDeleteOrganization,
+  clerkCreateUser, clerkUpdateUser, clerkDeleteUser,
+} from "@/services/inngest/functions/clerk";
 
 export const { GET, POST, PUT } = serve({
   client: inngest,
   functions: [
-    clerkUserCreated, // ✅ Explicitly registered
+    clerkCreateUser, clerkUpdateUser, clerkDeleteUser,
+    clerkCreateOrganization, clerkUpdateOrganization, clerkDeleteOrganization,
   ],
 });
 ```
@@ -374,6 +378,8 @@ These seemed like small issues, but they had cascading effects:
 - Type definitions were importing from the wrong paths
 - Teammates were confused about which file was the "source of truth"
 - The typo looked unprofessional and made the codebase harder to search
+
+This section records the historical refactor. The current schema modules remain intentionally singular (`user.ts`, `organization.ts`, `jobListing.ts`, `userResume.ts`, and related files); follow the paths in [ARCHITECTURE.md](./ARCHITECTURE.md) and the source tree rather than the old plural examples below.
 
 ### 📚 What I Learned
 
@@ -463,7 +469,7 @@ pnpm inngest
 
 **Naming standards established**:
 
-1. ✅ **Database models**: Plural, lowercase (`users.ts`, `job-listings.ts`)
+1. ✅ **Database models**: Match the existing source-of-truth paths (`user.ts`, `organization.ts`, `jobListing.ts`)
 2. ✅ **React components**: Singular, PascalCase (`UserButton.tsx`, `JobCard.tsx`)
 3. ✅ **Utilities/helpers**: Descriptive, camelCase (`formatDate.ts`, `parseResume.ts`)
 4. ✅ **API routes**: Plural resources (`/api/users`, `/api/jobs`)
@@ -730,7 +736,7 @@ Before making any changes, I documented the plan to ensure I didn't miss anythin
 ```yaml
 services:
   postgres:
-    container_name: postgres_kore-standards
+    # Historical rename example; current Compose uses the `db` service name.
     environment:
       POSTGRES_DB: kore_standards
 ```
@@ -864,9 +870,9 @@ Designing a database schema for a complex, multi-user platform with AI features 
 
 5. **AI-Ready Schema**:
    - `user_resumes.aiSummary` stores extracted skills
-   - `job_listing_applications.rating` stores AI match score (0-5)
+   - `job_listing_applications.rating` is a nullable legacy match value; it has no check constraint and is not a screening-attempt history
    - `user_notification_settings.aiPrompt` allows personalized matching
-   - Future: can add vector embedding columns for semantic search
+   - Future: add versioned assessment attempts or embeddings only through an explicit migration and privacy review
 
 ### 🛠️ How I Implemented It
 
@@ -876,11 +882,11 @@ Instead of one giant file, I split schemas into logical modules:
 
 ```
 src/drizzle/schema/
-├── users.ts                    # User profiles
-├── organizations.ts            # Employers
-├── jobListings.ts             # Job posts
-├── jobListingApplications.ts  # Applications
-├── userResumes.ts             # Resume storage
+├── user.ts                     # User profiles
+├── organization.ts             # Employers
+├── jobListing.ts               # Job posts
+├── jobListingApplication.ts    # Applications
+├── userResume.ts               # Resume storage
 ├── userNotificationSettings.ts # Job seeker preferences
 └── organizationUserSettings.ts # Employer preferences
 ```
@@ -901,7 +907,7 @@ export const updatedAt = timestamp("updatedAt").notNull().defaultNow();
 Example: Job Listings
 
 ```typescript
-// src/drizzle/schema/jobListings.ts
+// src/drizzle/schema/jobListing.ts
 export const JobListingTable = pgTable(
   "job_listings",
   {
@@ -919,10 +925,12 @@ export const JobListingTable = pgTable(
     createdAt,
     updatedAt,
   },
-  (table) => ({
-    districtIdx: index("job_listings_district_idx").on(table.district),
-    statusIdx: index("job_listings_status_idx").on(table.status),
-  }),
+  (table) => [
+    index("idx_job_listings_district").on(table.district),
+    index("idx_job_listings_status").on(table.status),
+    index("idx_job_listings_org_id").on(table.organizationId),
+    index("idx_job_listings_posted_at").on(table.postedAt),
+  ],
 );
 ```
 
@@ -930,9 +938,7 @@ export const JobListingTable = pgTable(
 
 ```typescript
 export const wageIntervalEnum = pgEnum("wage_interval", [
-  "hourly",
   "daily", // ← Uganda: casual labor
-  "weekly",
   "monthly",
   "yearly",
 ]);
@@ -1048,7 +1054,7 @@ Throughout this project, I've gained proficiency in several cutting-edge technol
 - Event handling and state management
 - Composition patterns
 
-#### **TypeScript 5**
+#### **TypeScript 6.0.3**
 
 - Advanced type inference
 - Generics (`InferSelectModel`, `InferInsertModel`)
@@ -1130,7 +1136,7 @@ Throughout this project, I've gained proficiency in several cutting-edge technol
 #### **Environment Management**
 
 - T3 Env for type-safe variables
-- Environment variable validation with Zod
+- Environment variable validation with Zod 4
 - `.env` vs `.env.example` patterns
 - Secret management
 
@@ -1178,7 +1184,7 @@ Based on all the challenges I faced, here are the best practices I'll follow goi
 
    ```bash
    # Type check
-   npx tsc --noEmit
+   pnpm typecheck
 
    # Lint
    pnpm lint
@@ -1188,6 +1194,9 @@ Based on all the challenges I faced, here are the best practices I'll follow goi
 
    # Runtime test
    pnpm dev
+
+   # Test suite
+   pnpm test
    ```
 
 3. **Commit Early, Commit Often**
@@ -1200,7 +1209,7 @@ Based on all the challenges I faced, here are the best practices I'll follow goi
 1. **Type Safety First**
    - Use TypeScript strict mode
    - Never use `any` type (use `unknown` if necessary)
-   - Validate runtime data with Zod
+   - Validate runtime data with Zod 4
    - Infer types from Drizzle schemas
 
 2. **Environment Variable Management**
@@ -1404,10 +1413,10 @@ How I'll apply these lessons to future projects:
 
 ### Short-Term (This Project)
 
-1. **Implement AI matching engine** using what I learned about database schema and caching
-2. **Build employer verification workflow** using Inngest event-driven patterns
-3. **Create job seeker dashboard** with proper Suspense boundaries and PPR
-4. **Deploy to production** on Vercel with environment variable management
+1. Follow the role-specific assessment design in [PRODUCT_VISION.md](./PRODUCT_VISION.md)
+2. Implement only the next evidence-backed outcome in [ROADMAP.md](./ROADMAP.md)
+3. Preserve the boundaries and audit requirements in [ARCHITECTURE.md](./ARCHITECTURE.md)
+4. Deploy to production only after the roadmap launch gate passes
 
 ### Long-Term (Career)
 
@@ -1461,8 +1470,8 @@ I'm excited to continue building Kore-Standards and applying everything I've lea
 ---
 
 **Document Version**: 1.0  
-**Last Updated**: January 29, 2026  
-**Next Review**: After completing AI matching engine implementation
+**Last Updated**: Historical learning record
+**Next Review**: When a roadmap phase changes the current architecture
 
 ---
 

@@ -1,5 +1,27 @@
 import { JobListingStatus } from "@/drizzle/schema"
 
+type JobListingLocation = {
+  locationRequirement?: "in-office" | "hybrid" | "remote"
+  city?: string | null
+  district?: string | null
+}
+
+/**
+ * Remote listings do not have a physical location. Keep this normalization in
+ * one helper shared by the database insert and update paths.
+ */
+export function normalizeJobListingLocation<T extends JobListingLocation>(
+  data: T,
+) {
+  if (data.locationRequirement !== "remote") return data
+
+  return {
+    ...data,
+    city: null,
+    district: null,
+  }
+}
+
 export function getNextJobListingStatus(status: JobListingStatus) {
   switch (status) {
     case "draft":

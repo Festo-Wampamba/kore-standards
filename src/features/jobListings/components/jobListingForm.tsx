@@ -58,7 +58,7 @@ import { toast } from "sonner";
 export function JobListingForm({
   jobListing,
 }: {
-  jobListing: Pick<
+  jobListing?: Pick<
     typeof JobListingTable.$inferSelect,
     | "title"
     | "description"
@@ -391,7 +391,7 @@ export function JobListingForm({
           className="w-full"
         >
           <LoadingSwap isLoading={form.formState.isSubmitting}>
-            <span className="sr-only">Creating job listing...</span>
+            <span className="sr-only">{jobListing ? "Updating" : "Creating"} job listing...</span>
           </LoadingSwap>
           {/* FIX: Dynamic button text */}
           {jobListing ? "Update Job Listing" : "Create Job Listing"}

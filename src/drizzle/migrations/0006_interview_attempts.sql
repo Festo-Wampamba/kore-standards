@@ -1,0 +1,32 @@
+CREATE TABLE "interview_attempts" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"jobListingId" uuid NOT NULL,
+	"userId" varchar NOT NULL,
+	"version" integer NOT NULL,
+	"status" varchar NOT NULL,
+	"consentVersion" varchar NOT NULL,
+	"consentAt" timestamp with time zone NOT NULL,
+	"role" jsonb NOT NULL,
+	"model" varchar NOT NULL,
+	"rubricVersion" varchar NOT NULL,
+	"questions" jsonb NOT NULL,
+	"answers" jsonb NOT NULL,
+	"followUps" jsonb NOT NULL,
+	"responses" jsonb NOT NULL,
+	"submittedAt" timestamp with time zone,
+	"scheduledAt" timestamp with time zone,
+	"instructions" text,
+	"scheduledBy" varchar,
+	"reviewedAt" timestamp with time zone,
+	"reviewerId" varchar,
+	"evidence" jsonb,
+	"score" integer,
+	"decision" varchar,
+	"reason" text,
+	"feedback" text,
+	"createdAt" timestamp with time zone DEFAULT now() NOT NULL,
+	"updatedAt" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "interview_attempt_version" UNIQUE("jobListingId","userId","version")
+);
+--> statement-breakpoint
+ALTER TABLE "interview_attempts" ADD CONSTRAINT "interview_application_fk" FOREIGN KEY ("jobListingId","userId") REFERENCES "public"."job_listing_applications"("jobListingId","userId") ON DELETE cascade ON UPDATE no action;

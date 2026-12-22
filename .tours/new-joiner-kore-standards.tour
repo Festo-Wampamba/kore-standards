@@ -12,17 +12,17 @@
       "file": "src/proxy.ts",
       "line": 3,
       "title": "Auth gate",
-      "description": "Every request passes Clerk middleware here. Anything not matched by `isPublicRoute` requires a session. Gotcha: `/api(.*)` is public as a whole, so any new API route is unauthenticated unless it checks auth itself."
+      "description": "Every request passes Clerk middleware here. Anything not matched by `isPublicRoute` requires a session. Only the Inngest API endpoint is public for signed callbacks. Other API routes require a Clerk session by default."
     },
     {
       "file": "src/app/layout.tsx",
       "line": 23,
       "title": "Root layout",
-      "description": "Wraps the whole tree in the project's own `ClerkProvider` (theme-aware wrapper in `services/clerk`) and mounts the toast container. Metadata is still the create-next-app default."
+      "description": "Wraps the whole tree in the project's own `ClerkProvider` (theme-aware wrapper in `services/clerk`) and mounts the toast container."
     },
     {
       "file": "src/data/env/server.ts",
-      "line": 31,
+      "line": 4,
       "title": "Server environment",
       "description": "t3-env validates server variables at startup and folds the five `DB_*` values into one `DATABASE_URL`. Gotcha: the password is interpolated raw, so characters like `@` or `/` in it produce a broken connection string."
     },
@@ -34,9 +34,9 @@
     },
     {
       "file": "src/app/api/inngest/route.ts",
-      "line": 5,
+      "line": 15,
       "title": "Inngest endpoint",
-      "description": "Clerk webhooks reach the database through Inngest functions registered here. Gotcha: only four of the six functions defined in `functions/clerk.ts` are listed, so organization update and delete events are never handled."
+      "description": "Registers all six Clerk identity handlers and the application cache refresh. A saved application remains valid when background delivery fails."
     },
     {
       "file": "src/services/inngest/functions/clerk.ts",
@@ -52,15 +52,15 @@
     },
     {
       "file": "src/features/jobListings/actions/actions.ts",
-      "line": 28,
+      "line": 20,
       "title": "Employer write path",
-      "description": "Server actions follow one shape: resolve org, check a Clerk permission, validate with Zod, write via `features/jobListings/db`, invalidate cache tags, redirect. Ownership is enforced by `getJobListing(id, orgId)` at the bottom of the file, not by the DB helpers, which update by id alone."
+      "description": "Check the Clerk organization and permission, validate input with Zod and scope writes to the active organization. Listing mutations expire tags after committing."
     },
     {
-      "file": "src/features/jobListings/lib/planfeatureHelpers.ts",
-      "line": 9,
+      "file": "src/features/jobListings/db/transactionalJobListings.ts",
+      "line": 21,
       "title": "Plan limits",
-      "description": "Publishing and featuring are capped by Clerk billing features. The check counts current listings from a cached query and compares against the plan. It is a check-then-write, so two simultaneous publishes can both pass."
+      "description": "Publishing and featuring lock the organization and read current counts in the same transaction. Cached counts are used only for display."
     },
     {
       "file": "src/lib/dataCache.ts",
@@ -82,9 +82,9 @@
     },
     {
       "file": "src/features/jobListingApplications/actions/actions.ts",
-      "line": 15,
+      "line": 18,
       "title": "Submitting an application",
-      "description": "Requires a signed-in user with a resume and a published listing, then inserts and emits `app/jobListingApplication.created` to Inngest. The table's primary key is (listing, user), so a second submit throws from the insert rather than returning a friendly error."
+      "description": "Check identity and input. The database transaction requires a résumé and a published listing. Duplicate submissions are safe. Only new applications emit an event."
     },
     {
       "file": "src/components/markdown/MarkdownRenderer.tsx",
@@ -94,7 +94,7 @@
     },
     {
       "title": "Where to go next",
-      "description": "You can now trace a listing from the employer form to the public board and an application back to Inngest. Good first changes: register the two missing organization functions, add the user-settings and resume pages the sidebar already links to, and build the AI step behind the application event."
+      "description": "See ROADMAP.md and PRODUCT_VISION.md for the résumé upload and human review workflow. The tutorial resumes at 6:37:27."
     }
   ]
 }
