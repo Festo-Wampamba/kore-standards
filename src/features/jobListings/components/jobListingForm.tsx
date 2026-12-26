@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useAuth } from "@clerk/nextjs";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, ChevronsUpDown, X } from "lucide-react";
@@ -55,12 +56,11 @@ import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { LoadingSwap } from "@/components/LoadingSwap";
 import { createJobListing, updateJobListing } from "../actions/actions";
 import { toast } from "sonner";
-export function JobListingForm({
-  jobListing,
-}: {
+type ListingFormProps = {
   jobListing?: Pick<
     typeof JobListingTable.$inferSelect,
     | "title"
+    | "organizationId"
     | "description"
     | "experienceLevel"
     | "id"
@@ -71,7 +71,18 @@ export function JobListingForm({
     | "city"
     | "locationRequirement"
   >;
-}) {
+};
+
+export function JobListingForm({ jobListing }: ListingFormProps) {
+  const { isLoaded, userId, orgId } = useAuth();
+  if (!isLoaded || !userId || !orgId) return null;
+  if (jobListing && jobListing.organizationId !== orgId) return null;
+  // Next.js retains the new-listing form across navigations, including org switches.
+  return <ScopedListingForm key={`${userId}:${orgId}:${jobListing?.id ?? "new"}`}
+    orgId={orgId} jobListing={jobListing} />;
+}
+
+function ScopedListingForm({ jobListing, orgId }: ListingFormProps & { orgId: string }) {
   const form = useForm<z.infer<typeof jobListingSchema>>({
     resolver: zodResolver(jobListingSchema),
     defaultValues: jobListing ?? {
@@ -94,7 +105,7 @@ export function JobListingForm({
   async function onSubmit(data: z.infer<typeof jobListingSchema>) {
     const action = jobListing
       ? updateJobListing.bind(null, jobListing.id)
-      : createJobListing;
+      : createJobListing.bind(null, orgId);
     const response = await action(data);
     if (response?.error) {
       toast.error(response.message);

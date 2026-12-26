@@ -22,15 +22,16 @@ import {
 } from "../lib/planfeatureHelpers";
 
 export async function createJobListing(
+  expectedOrgId: string,
   unsafeData: z.infer<typeof jobListingSchema>,
 ) {
   const { orgId } = await getCurrentOrganization();
 
-  if (!orgId) {
+  if (!orgId || orgId !== expectedOrgId) {
     return {
       error: true,
       message:
-        "Authentication failed: You must be logged into an organization.",
+        "Your active organization changed. Reopen the form before creating a listing.",
     };
   }
 
