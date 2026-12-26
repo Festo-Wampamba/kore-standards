@@ -88,6 +88,7 @@ services:
       - |
         case "$$CLERK_SECRET_KEY" in sk_live_*) node scripts/preflight.mjs ;; esac
         node node_modules/drizzle-kit/bin.cjs migrate
+        node scripts/identity-rollback.mjs
         node --import tsx scripts/check-vacancies.ts
         exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000
     healthcheck:

@@ -455,6 +455,16 @@ export function buildReadinessReport(row = {}, { missingTableCount = 0 } = {}) {
   }
 }
 
+// Call inside the caller's read-only, repeatable-read transaction.
+export async function auditSnapshot(client) {
+  const presence = await client.query(TABLE_PRESENCE_QUERY, [REQUIRED_TABLES])
+  const present = new Set(presence.rows.map(row => row.table_name))
+  const missingTableCount = REQUIRED_TABLES.filter(table => !present.has(table)).length
+  if (missingTableCount) return buildReadinessReport({}, { missingTableCount })
+  const result = await client.query(AGGREGATE_QUERY)
+  return buildReadinessReport(result.rows[0])
+}
+
 async function runReadOnlyAudit(pool) {
   const client = await pool.connect()
   try {
@@ -462,18 +472,9 @@ async function runReadOnlyAudit(pool) {
     await client.query("SET LOCAL statement_timeout = '10s'")
     await client.query("SET LOCAL lock_timeout = '1s'")
 
-    const presence = await client.query(TABLE_PRESENCE_QUERY, [REQUIRED_TABLES])
-    const present = new Set(presence.rows.map(row => row.table_name))
-    const missingTableCount = REQUIRED_TABLES.filter(table => !present.has(table)).length
-
-    if (missingTableCount > 0) {
-      await client.query("ROLLBACK")
-      return { row: {}, missingTableCount }
-    }
-
-    const result = await client.query(AGGREGATE_QUERY)
+    const result = await auditSnapshot(client)
     await client.query("ROLLBACK")
-    return { row: result.rows[0] ?? {}, missingTableCount: 0 }
+    return result
   } catch (error) {
     try {
       await client.query("ROLLBACK")
@@ -497,8 +498,7 @@ export async function audit(environment = process.env) {
   })
 
   try {
-    const result = await runReadOnlyAudit(pool)
-    return buildReadinessReport(result.row, { missingTableCount: result.missingTableCount })
+    return await runReadOnlyAudit(pool)
   } finally {
     await pool.end()
   }

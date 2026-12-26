@@ -69,7 +69,7 @@ source_db="kore_identity_restore_source_${suffix}"
 target_db="kore_identity_restore_target_${suffix}"
 db_password=$($node_bin -p "require('node:crypto').randomBytes(24).toString('hex')")
 org_id="identity-restore-org-${suffix}"
-owner_id="identity-restore-owner-${suffix}"
+owner_id="zitadel_identity-restore-owner-${suffix}"
 candidate_id="identity-restore-candidate-${suffix}"
 owner_email="owner.${suffix}@example.invalid"
 candidate_email="candidate.${suffix}@example.invalid"
@@ -285,13 +285,16 @@ DB_USER=postgres DB_PASSWORD="$db_password" DB_HOST=127.0.0.1 DB_PORT="$db_port"
   "$node_bin" scripts/test-identity-load.mjs
 
 echo "Revoking restored sessions, link requests, and organization invitations..."
-docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d "$target_db" <<'SQL'
-BEGIN;
-DELETE FROM identity_sessions;
-DELETE FROM identity_link_requests;
-DELETE FROM organization_invitations;
-COMMIT;
-SQL
+run_rollback() {
+  DB_NAME="$target_db" APP_URL=https://staging.korestandard.com CLERK_SECRET_KEY=sk_test_restore \
+    KORE_ZITADEL_TRIAL="$1" KORE_ZITADEL_LINKING="$2" "$node_bin" scripts/identity-rollback.mjs
+}
+run_rollback true true
+[[ "$(ephemeral_counts "$target_db")" == "$source_ephemeral" ]] || fail "active pilot lost credentials"
+run_rollback true false
+[[ "$(ephemeral_counts "$target_db")" == "1|0|1" ]] || fail "link rollback did not isolate linked sessions"
+run_rollback false false
+run_rollback false false # safe to repeat after a restart
 
 target_after_revoke=$(ephemeral_counts "$target_db")
 [[ "$target_after_revoke" == "0|0|0" ]] || fail "restored ephemeral identity rows were not fully revoked: $target_after_revoke"

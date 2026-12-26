@@ -16,6 +16,8 @@
     "inngest": "inngest-cli dev -u http://localhost:3000/api/inngest",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "identity:reconcile": "node scripts/identity-reconcile.mjs",
+    "identity:restore": "bash scripts/test-identity-restore.sh",
     "test:restore": "bash scripts/test-restore.sh",
     "pilot:runtime": "node --env-file-if-exists=.env --import tsx scripts/check-runtime.ts",
     "pilot:vacancies": "node --env-file-if-exists=.env --import tsx scripts/check-vacancies.ts",
