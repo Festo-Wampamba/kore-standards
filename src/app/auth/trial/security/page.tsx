@@ -35,6 +35,11 @@ async function Security({ searchParams }: Props) {
       <p>Open your ZITADEL profile, choose security settings and add an authenticator app. Scan the QR code in your app and enter the six-digit code there.</p>
       <Button variant="outline" asChild><a href={issuer + "/ui/console/"}>Manage ZITADEL security</a></Button>
     </section>
+    {trial && <form action="/auth/trial/logout?all=1" method="post" className="space-y-3 rounded-xl border p-5">
+      <h2 className="text-xl font-medium">KORE sessions</h2>
+      <p>End all KORE sessions started with this ZITADEL account on every device. Clerk stays signed in. Other apps may still be signed in to ZITADEL.</p>
+      <Button type="submit" variant="outline">End all KORE trial sessions</Button>
+    </form>}
     {trial ? <p>Signed in as {trial.name}. Use Clerk to manage a link to an existing KORE account.</p>
       : (linked || linkingEnabled()) && <form method="post" action="/auth/trial/link" className="space-y-3 rounded-xl border p-5">
         <h2 className="text-xl font-medium">Your Clerk account</h2>

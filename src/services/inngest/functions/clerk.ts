@@ -1,3 +1,4 @@
+import { revokeTrialSessions } from "@/services/identity/lifecycle";
 import { eventType } from "inngest";
 import { signedEnvelope, verifyClerk } from "../verifyClerk";
 import { inngest } from "../client";
@@ -62,6 +63,11 @@ export const clerkUpdateUser = inngest.createFunction(
         throw new NonRetriableError("Invalid webhook");
       }
     });
+
+    const primary = payload.email_addresses.find(address => address.id === payload.primary_email_address_id);
+    if (payload.banned || payload.locked || primary?.verification?.status !== "verified") {
+      await step.run("revoke-linked-sessions", () => revokeTrialSessions(payload.id, new Date(payload.updated_at)));
+    }
 
     await step.run("update-user", async () => {
       const userData = payload;

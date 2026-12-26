@@ -49,6 +49,9 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       clamav: { condition: service_healthy }
+    env_file:
+      - path: /etc/dokploy/compose/kore-identity-trial-config/https/kore-lifecycle.env
+        required: false
     environment:
       APP_URL: ${APP_URL:?set the external HTTPS origin}
       # Only the exact staging origin can run the allowlisted identity trial.

@@ -20,8 +20,22 @@ The public client and two approved ZITADEL subject IDs live in src/services/iden
 - Run `pnpm test:db` and `bash scripts/test-identity-restore.sh` with Docker. The second command restores encrypted synthetic data, checks durable hiring records, runs bounded membership reads and removes restored sessions, pending links and invitations. For a real recovery, separately secure the ZITADEL database, original master key and deployment secrets, and invalidate restored sessions before exposing either service.
 - The private email test uses a disposable ZITADEL instance with Mailpit. Never route shared staging email to a test inbox. Before public onboarding, configure a verified sender, test delivery and resets with controlled recipients, then review both registration controls. Do not enable either for the closed pilot.
 
+## Phase 7.6 session lifecycle
+
+Staging uses a dedicated ZITADEL Actions v2 JSON webhook at https://staging.korestandard.com/api/identity/events. Subscribe only to user.locked, user.deactivated and user.removed. Use an eight-second timeout and leave interruptOnError disabled. Keep KORE_ZITADEL_EVENT_SECRET in the private VPS file referenced by the web service env_file entry, mode 0600. Redeploy on key rotation. No ZITADEL admin token belongs in KORE. If the file or trial flag is absent, the endpoint returns 404. Unsigned calls return 401 when configured.
+
+KORE checks the timestamp and HMAC of the exact signed body, then maps aggregateID to a trial profile or voluntary link. Lock and deactivation end sessions issued up to the event time. Removal also detaches the identity. These events leave KORE records and Clerk accounts intact. Clerk updates through Inngest revoke linked sessions on lock, ban, unverified primary email or a changed primary address. Use Account security to end every KORE trial session for the signed-in account. This does not revoke Clerk or unrelated apps.
+
+Test with two trial sessions and a synthetic linked profile. Confirm both sessions lose access on global logout. Sign in again and deactivate the tester upstream. Check that /applications redirects for the trial while Clerk still opens it. Verify removal with the original Clerk account before deleting the fixture. For rollback, detach only the KORE action target from these executions, disable the trial and redeploy. Keep Clerk webhooks and billing active.
+
+## Migration and billing checks
+
+Run `node scripts/identity-readiness.mjs` in the KORE staging web container. The report uses a read-only database transaction and returns counts. Investigate blockers against the source accounts. A green report covers only records present in this database. It cannot confirm the full Clerk directory, external subscriptions, outstanding invoices or user consent. Never use the report to authorize a cutover.
+
+Trial employers can open Pilot plan and usage from the employer menu. Owners and reviewers see the same organization usage, but only owners may publish one standard vacancy after verification. Paid upgrades, featured vacancies and payment collection are unavailable in the trial. Existing Clerk organizations retain Clerk checkout and entitlements. Verify each paid plan and obtain voluntary account links before any production migration.
+
 ## Operating limits and rollback
 
-A KORE session lasts up to one hour. KORE stores only a hash of the opaque session token and rechecks local membership on access. Tokens from the provider are discarded after login. Upstream account suspension does not revoke a local session immediately. Revoke that user's identity_sessions rows for immediate removal. KORE refreshes standalone names and verified emails on sign-in. No background migration, upstream suspension feed or paid-plan import runs.
+A KORE session lasts up to one hour. KORE stores only a hash of the opaque session token and rechecks local membership on access. Tokens from the provider are discarded after login. Revocation relies on signed events. If delivery fails or is delayed, revoke the affected identity_sessions rows directly. KORE refreshes standalone names and verified emails on sign-in. KORE does not import paid plans or migrate accounts in bulk.
 
 Set KORE_ZITADEL_TRIAL=false in the staging Compose environment and redeploy. The switch disables session acceptance and login without changing Clerk data. Revoke outstanding trial sessions before enabling the trial again within the original hour. Keep the additive tables for rollback. Do not remove Clerk keys, routes, or Inngest functions.

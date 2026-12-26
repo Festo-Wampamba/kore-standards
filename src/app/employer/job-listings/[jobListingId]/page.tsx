@@ -1,3 +1,4 @@
+import { getTrialSession } from "@/services/identity/session";
 import { EmployerReview } from "@/features/recruitment/Applicants"
 import { employerListing } from "@/app/employer/_routing"
 import { ActionButton } from "@/components/ActionButton";
@@ -204,22 +205,23 @@ function FeaturedToggleButton({
   );
 }
 
-function UpgradePopover({
+async function UpgradePopover({
   buttonText,
   popoverText,
 }: {
   buttonText: ReactNode;
   popoverText: ReactNode;
 }) {
+  const trial = await getTrialSession();
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline">{buttonText}</Button>
       </PopoverTrigger>
       <PopoverContent className="flex flex-col gap-2">
-        {popoverText} {/* Removed the extra period here too */}
+        {trial ? "The Uganda pilot allows one published vacancy at a time. Featured listings are unavailable." : popoverText}
         <Button asChild>
-          <Link href="/employer/pricing">Upgrade Plan</Link>
+          <Link href="/employer/pricing">{trial ? "View pilot usage" : "Upgrade Plan"}</Link>
         </Button>
       </PopoverContent>
     </Popover>

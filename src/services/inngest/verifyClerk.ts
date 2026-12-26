@@ -13,10 +13,12 @@ const profile = deleted.extend({
   image_url: z.string(),
 })
 const user = profile.extend({
+  banned: z.boolean().optional(),
+  locked: z.boolean().optional(),
   first_name: z.string().nullish(),
   last_name: z.string().nullish(),
   primary_email_address_id: z.string().nullable(),
-  email_addresses: z.array(z.object({ id: z.string(), email_address: z.string() })),
+  email_addresses: z.array(z.object({ id: z.string(), email_address: z.string(), verification: z.object({ status: z.string() }).nullish() })),
 })
 const organization = profile.extend({ name: z.string() })
 
