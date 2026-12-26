@@ -22,7 +22,7 @@ label{flex:1 1 12rem;min-width:0}input{width:100%}button{background:#075c53;colo
     status, headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-      "Referrer-Policy": "no-referrer", "X-Content-Type-Options":"nosniff", "Cache-Control":"no-store",
+      "Referrer-Policy": "no-referrer", "X-Content-Type-Options":"nosniff", "Cache-Control":"no-store, no-transform",
     },
   })
 }

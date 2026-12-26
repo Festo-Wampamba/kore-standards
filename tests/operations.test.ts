@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 import { health } from "../src/features/operations/monitor"
-import { escapeHtml } from "../src/features/operations/plain"
+import { escapeHtml, plainPage } from "../src/features/operations/plain"
 
 test("health reports database failure without exposing errors or requiring a DB for liveness",async t => {
   const warn = t.mock.method(console,"warn",()=>{})
@@ -17,6 +17,10 @@ test("health reports database failure without exposing errors or requiring a DB 
   assert.deepEqual(await result.json(),{status:"unavailable"})
   assert.equal(warn.mock.callCount(),1)
   assert.doesNotMatch(JSON.stringify(warn.mock.calls[0].arguments),/private query/)
+})
+
+test("low-data responses tell proxies to preserve script-free HTML",()=>{
+  assert.equal(plainPage("Jobs","").headers.get("Cache-Control"),"no-store, no-transform")
 })
 
 test("low-data markup escapes vacancy text and search attributes",()=>{
