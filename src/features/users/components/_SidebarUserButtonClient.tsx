@@ -1,5 +1,6 @@
 "use client"
 
+import { useTrialAuth } from "@/services/identity/components/TrialSessionProvider"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
@@ -23,6 +24,7 @@ export function SidebarUserButtonClient({
     const { isMobile, setOpenMobile } = useSidebar()
     const { openUserProfile } = useClerk()
 
+    const { linking } = useTrialAuth()
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -60,6 +62,9 @@ export function SidebarUserButtonClient({
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
+                {linking && <DropdownMenuItem asChild>
+                    <Link href="/auth/trial/security" onClick={() => setOpenMobile(false)}>Account security</Link>
+                </DropdownMenuItem>}
                 <SignOutButton>
                 <DropdownMenuItem>
                     <LogOutIcon className="mr-1" /> Sign Out

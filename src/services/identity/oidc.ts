@@ -1,12 +1,13 @@
 import * as oidc from "openid-client"
 import { z } from "zod"
-import { clientId, issuer, redirectUri, trialProfile } from "./policy"
+import { clientId, issuer, redirectUri, trialProfile, hasSecondFactor } from "./policy"
 
 const flowSchema = z.object({
   verifier: z.string().min(43).max(128),
   state: z.string().min(32),
   nonce: z.string().min(32),
   expires: z.number(),
+  link: z.boolean().default(false),
 })
 
 async function configuration() {
@@ -15,7 +16,7 @@ async function configuration() {
   return config
 }
 
-export async function beginLogin() {
+export async function beginLogin(intent: "login" | "link" | "register" | "recover" = "login") {
   const config = await configuration()
   const verifier = oidc.randomPKCECodeVerifier()
   const state = oidc.randomState()
@@ -23,9 +24,11 @@ export async function beginLogin() {
   const url = oidc.buildAuthorizationUrl(config, {
     redirect_uri: redirectUri, scope: "openid profile email", response_type: "code",
     code_challenge: await oidc.calculatePKCECodeChallenge(verifier),
-    code_challenge_method: "S256", state, nonce, prompt: "select_account",
+    code_challenge_method: "S256", state, nonce,
+    prompt: intent === "register" ? "create" : intent === "login" ? "select_account" : "login",
+    ...(intent === "link" ? { max_age: "300" } : {}),
   })
-  return { url, flow: JSON.stringify({ verifier, state, nonce, expires: Date.now() + 600_000 }) }
+  return { url, state, flow: JSON.stringify({ link: intent === "link", verifier, state, nonce, expires: Date.now() + 600_000 }) }
 }
 
 export async function finishLogin(search: string, cookie: string) {
@@ -36,10 +39,12 @@ export async function finishLogin(search: string, cookie: string) {
     !url.searchParams.get("code") || url.searchParams.has("error")) return null
   const config = await configuration()
   const tokens = await oidc.authorizationCodeGrant(config, url, {
+    ...(flow.link ? { maxAge: 300 } : {}),
     pkceCodeVerifier: flow.verifier, expectedNonce: flow.nonce, expectedState: flow.state, idTokenExpected: true,
   })
   const claims = tokens.claims()
   if (!claims) return null
   const info = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub)
-  return trialProfile({ ...info, iss: claims.iss, sub: claims.sub })
+  const profile = trialProfile({ ...info, iss: claims.iss, sub: claims.sub })
+  return profile && { ...profile, link: flow.link, mfa: hasSecondFactor(claims.amr), state: flow.state }
 }

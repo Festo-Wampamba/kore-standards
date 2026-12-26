@@ -8,6 +8,11 @@ export default clerkMiddleware(async (auth, req) => {
   if (!isPublicRoute(req)) {
     const token = req.cookies.get(sessionCookie)?.value
     if (token && trialEnabled() && await readSession(token)) return
+    // A Clerk session alone cannot authorize mutations on a trial team.
+    if (req.method === "POST" && (req.nextUrl.pathname === "/auth/trial/switch" ||
+      req.nextUrl.pathname.startsWith("/auth/trial/invite/"))) {
+      return new Response(null, { status: 401 })
+    }
     await auth.protect()
   }
 })

@@ -64,6 +64,13 @@
       "when": 1798317284791,
       "tag": "0008_zitadel_identity_store",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798319942770,
+      "tag": "0009_identity_pilot",
+      "breakpoints": true
     }
   ]
 }

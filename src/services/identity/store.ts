@@ -1,7 +1,9 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { and, asc, eq, gt, sql } from "drizzle-orm"
+import { canProvision, linkingEnabled } from "./policy"
 import { db } from "@/drizzle/db"
 import {
+  IdentityLinkTable,
   IdentitySessionTable,
   OrganizationMembershipTable,
   OrganizationTable,
@@ -39,7 +41,7 @@ function requireText(value: string, field: string): string {
   return value.trim()
 }
 
-function userIdFor(issuer: string, subject: string): string {
+export function userIdFor(issuer: string, subject: string): string {
   // The issuer and subject are the only trusted identity inputs.  Do not use
   // an email address as an account key: Clerk users must never be auto-linked.
   const digest = createHash("sha256").update(JSON.stringify([issuer, subject])).digest("hex")
@@ -87,33 +89,13 @@ export async function provision({ issuer, subject, email, name }: ProvisionInput
     }
 
     if (byId) {
-      if (byId.email.toLowerCase() !== safeEmail.toLowerCase()) {
-        throw new Error("The identity is already provisioned for another email")
-      }
-
-      if (byId.email !== safeEmail) {
-        // Keep the existing account's email spelling; changing it here would
-        // make this login path an account-linking mechanism.
-        throw new Error("The identity email does not match the stored account")
-      }
-
-      await tx
-        .update(UserTable)
-        .set({ name: safeName })
+      // The issuer and subject identify the account. Only sync verified
+      // provider data on the ZITADEL-owned profile, never on a Clerk row.
+      await tx.update(UserTable).set({ name: safeName, email: safeEmail })
         .where(eq(UserTable.id, userId))
-      await tx
-        .insert(UserNotificationSettingsTable)
-        .values({ userId })
-        .onConflictDoNothing()
-      return userId
+    } else {
+      await tx.insert(UserTable).values({ id: userId, name: safeName, email: safeEmail, imageUrl: "" })
     }
-
-    await tx.insert(UserTable).values({
-      id: userId,
-      name: safeName,
-      email: safeEmail,
-      imageUrl: "",
-    })
     await tx
       .insert(UserNotificationSettingsTable)
       .values({ userId })
@@ -126,6 +108,7 @@ export async function provision({ issuer, subject, email, name }: ProvisionInput
 /** Create a one-hour opaque session, persisting only its SHA-256 digest. */
 export async function createSession(userId: string): Promise<string> {
   const safeUserId = requireText(userId, "user id")
+  if (!safeUserId.startsWith("zitadel_")) throw invalidSession()
   const [user] = await db
     .select({ id: UserTable.id })
     .from(UserTable)
@@ -140,6 +123,34 @@ export async function createSession(userId: string): Promise<string> {
     expiresAt: new Date(Date.now() + SESSION_LIFETIME_MS),
   })
   return token
+}
+
+// Serialize with unlink so a stale callback cannot recreate a revoked session.
+export async function loginWithProfile(
+  profile: ProvisionInput & { mfa: boolean },
+  activeClerkAccount: (id: string, email: string) => Promise<boolean>,
+) {
+  const subjectKey = userIdFor(profile.issuer, profile.subject)
+  const [link] = await db.select().from(IdentityLinkTable).where(eq(IdentityLinkTable.subjectKey, subjectKey))
+  if (!link) {
+    if (!canProvision(profile.subject)) throw invalidSession()
+    return createSession(await provision(profile))
+  }
+  if (!linkingEnabled() || !profile.mfa || !await activeClerkAccount(link.userId, profile.email)) {
+    throw invalidSession()
+  }
+  return db.transaction(async tx => {
+    const [user] = await tx.select().from(UserTable).where(eq(UserTable.id, link.userId)).for("update")
+    const [current] = await tx.select().from(IdentityLinkTable).where(eq(IdentityLinkTable.subjectKey, subjectKey))
+    if (!user || current?.userId !== user.id || user.email.toLowerCase() !== profile.email.toLowerCase()) {
+      throw invalidSession()
+    }
+    const token = randomBytes(32).toString("base64url")
+    await tx.insert(IdentitySessionTable).values({
+      tokenHash: hashToken(token), userId: user.id, expiresAt: new Date(Date.now() + SESSION_LIFETIME_MS),
+    })
+    return token
+  })
 }
 
 export async function readSession(token: string): Promise<IdentitySession | null> {
@@ -170,7 +181,7 @@ export async function readSession(token: string): Promise<IdentitySession | null
     ))
     .limit(1)
 
-  if (!row) return null
+  if (!row || (!row.userId.startsWith("zitadel_") && !linkingEnabled())) return null
   if (!row.membershipId || !row.orgId || !row.orgName || !row.role) {
     return {
       userId: row.userId,

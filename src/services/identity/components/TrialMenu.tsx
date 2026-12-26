@@ -2,7 +2,7 @@
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
-import { ArrowLeftRight, Bell, Building2, ChevronsUpDown, FileText, LogOut, UserRound } from "lucide-react"
+import { ArrowLeftRight, Bell, Building2, ShieldCheck, ChevronsUpDown, FileText, LogOut, UserRound } from "lucide-react"
 import Link from "next/link"
 
 export function TrialMenu({ name, organization }: { name: string; organization?: string }) {
@@ -24,7 +24,7 @@ export function TrialMenu({ name, organization }: { name: string; organization?:
       </SidebarMenuButton>
     </DropdownMenuTrigger>
     <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="end" className="min-w-56">
-      {[...items, { href: "/auth/trial/organizations", label: "Switch account or organization", icon: ArrowLeftRight }]
+      {[...items, { href: "/auth/trial/security", label: "Account security", icon: ShieldCheck }, { href: "/auth/trial/organizations", label: "Switch account or organization", icon: ArrowLeftRight }]
         .map(({ href, label, icon: ItemIcon }) => <DropdownMenuItem key={href} asChild>
           <Link href={href} onClick={() => setOpenMobile(false)}><ItemIcon />{label}</Link>
         </DropdownMenuItem>)}

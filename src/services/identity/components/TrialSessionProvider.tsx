@@ -3,7 +3,7 @@
 import { createContext, use, useContext, type ReactNode } from "react"
 import type { IdentitySession } from "../store"
 
-type Session = Promise<IdentitySession | null>
+type Session = Promise<{ session: IdentitySession | null; linking: boolean }>
 const TrialSessionContext = createContext<Session | null>(null)
 
 export function TrialSessionProvider({ session, children }: { session: Session; children: ReactNode }) {
@@ -13,5 +13,5 @@ export function TrialSessionProvider({ session, children }: { session: Session; 
 // Only identity-aware surfaces suspend while the server resolves the session.
 export function useTrialAuth() {
   const session = useContext(TrialSessionContext)
-  return { session: session ? use(session) : null }
+  return session ? use(session) : { session: null, linking: false }
 }

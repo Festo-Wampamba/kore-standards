@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server"
+import { sameOrigin } from "@/features/operations/origin"
+import { ensureUser } from "@/services/clerk/lib/ensureUser"
+import { clerkProof } from "@/services/identity/clerkProof"
+import { beginLink, unlink } from "@/services/identity/link"
+import { beginLogin } from "@/services/identity/oidc"
+import { cookieOptions, flowCookie, linkingEnabled, staging, trialEnabled } from "@/services/identity/policy"
+
+export async function POST(request: Request) {
+  if (!trialEnabled()) return new Response(null, { status: 404 })
+  if (!sameOrigin(request)) return new Response(null, { status: 403 })
+  const back = staging + "/auth/trial/security"
+  const proof = await clerkProof()
+  if (!proof) return NextResponse.redirect(back + "?notice=fresh", 303)
+  const action = (await request.formData()).get("action")
+  if (action === "unlink") {
+    await unlink(proof.userId)
+    return NextResponse.redirect(back + "?notice=removed", 303)
+  }
+  if (!linkingEnabled() || action !== "link") return new Response(null, { status: 403 })
+  if (!await ensureUser(proof.userId)) return NextResponse.redirect(back + "?notice=failed", 303)
+  const { url, state, flow } = await beginLogin("link")
+  await beginLink(proof, state)
+  const response = NextResponse.redirect(url, 303)
+  response.headers.set("Cache-Control", "private, no-store")
+  response.cookies.set(flowCookie, flow, { ...cookieOptions, maxAge: 300 })
+  return response
+}

@@ -10,14 +10,31 @@ export function trialEnabled() {
   return process.env.APP_URL === staging && process.env.KORE_ZITADEL_TRIAL === "true"
 }
 
+export function registrationEnabled() {
+  return trialEnabled() && process.env.KORE_ZITADEL_REGISTRATION === "true"
+}
+
+export function linkingEnabled() {
+  return trialEnabled() && process.env.KORE_ZITADEL_LINKING === "true"
+}
+
+export function hasSecondFactor(amr: unknown): boolean {
+  return Array.isArray(amr) && (amr.includes("mfa") ||
+    (amr.includes("pwd") && (amr.includes("otp") || amr.includes("hwk"))))
+}
+
 export const sessionCookie = "__Host-kore-trial"
 export const flowCookie = "__Host-kore-flow"
 export const cookieOptions = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const
 
+export function canProvision(subject: string) {
+  return pilotSubjects.has(subject) || registrationEnabled()
+}
+
 export function trialProfile(claims: {
   iss: string; sub: string; email?: unknown; email_verified?: unknown; name?: unknown
 }) {
-  if (claims.iss !== issuer || !pilotSubjects.has(claims.sub) ||
+  if (claims.iss !== issuer || !claims.sub || (!canProvision(claims.sub) && !linkingEnabled()) ||
       claims.email_verified !== true || typeof claims.email !== "string" ||
       !claims.email.trim() || typeof claims.name !== "string" || !claims.name.trim()) return null
   return { issuer, subject: claims.sub, email: claims.email.trim().toLowerCase(), name: claims.name.trim() }

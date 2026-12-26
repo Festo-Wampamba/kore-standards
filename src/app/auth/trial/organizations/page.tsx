@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import { Building2, UserRound } from "lucide-react"
@@ -15,13 +16,15 @@ async function Chooser({ searchParams }: Pick<PageProps<"/auth/trial/organizatio
   if (!session) redirect("/sign-in")
   const orgs = await organizations(session.userId)
   const action = "/auth/trial/switch"
+  const params = await searchParams
   return <main className="mx-auto max-w-xl space-y-6 px-5 py-12">
     <header className="space-y-2">
       <p className="text-sm text-muted-foreground">KORE Standards · Uganda pilot</p>
       <h1 className="text-3xl font-semibold">Choose how to continue</h1>
       <p className="text-sm">Signed in as {session.name} using ZITADEL</p>
     </header>
-    {(await searchParams).error && <p role="alert">Unable to change accounts. Check the organization name or your membership and try again.</p>}
+    {params.error && <p role="alert">Unable to change accounts. Check the organization name or your membership and try again.</p>}
+    {params.invited && <p role="status">Invitation accepted. You are now a member of the organization.</p>}
     <form method="post" action={action}>
       <Button className="w-full justify-start" name="action" value="personal"><UserRound />Continue as an applicant</Button>
     </form>
@@ -40,6 +43,13 @@ async function Chooser({ searchParams }: Pick<PageProps<"/auth/trial/organizatio
         <p className="text-sm text-muted-foreground">New employers start unverified. Vacancies still require KORE review.</p>
         <Button name="action" value="create">Create organization</Button>
       </form>
+    </section>
+    <section className="space-y-2 border-t pt-5" aria-label="Trial account settings">
+      <h2 className="text-xl font-medium">Account and organization settings</h2>
+      <Link className="text-sm underline underline-offset-4" href="/auth/trial/security">Security and account settings</Link>
+      {session.orgId && session.role === "owner" && <p>
+        <Link className="text-sm underline underline-offset-4" href="/auth/trial/invite">Manage members and invitations</Link>
+      </p>}
     </section>
     <form method="post" action="/auth/trial/logout"><Button variant="outline">Sign out</Button></form>
   </main>

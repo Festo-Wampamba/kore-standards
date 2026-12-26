@@ -1,3 +1,4 @@
+import { registrationEnabled } from "@/services/identity/policy"
 import { LoadingSpinner } from "@/components/LoadingSpinner"
 import { Button } from "@/components/ui/button"
 import { getTrialSession, trialEnabled } from "@/services/identity/session"
@@ -14,15 +15,23 @@ export default function Page(props: Props) {
 async function SignInOptions({ searchParams }: Props) {
   if (await getTrialSession()) redirect("/auth/trial/organizations")
   if (!trialEnabled()) return <SignIn />
+  const open = registrationEnabled()
   const failed = (await searchParams).trial === "failed"
   return <main className="flex max-h-screen flex-col items-center gap-4 overflow-y-auto px-3 py-6">
     <div className="w-full max-w-sm space-y-2 rounded-xl border p-4">
-      <p className="text-sm font-semibold">Uganda pilot · Approved testers</p>
-      {failed && <p role="alert" className="text-sm">Trial sign-in did not finish. Use a linked test account or continue with Clerk below.</p>}
+      <p className="text-sm font-semibold">Uganda pilot · {open ? "Applicants and employers" : "Approved testers"}</p>
+      {failed && <p role="alert" className="text-sm">Trial sign-in did not finish. Check your verified email and security settings, or continue with Clerk below.</p>}
       <Button asChild variant="outline" className="w-full">
         <a href="/auth/trial/start">Continue with ZITADEL</a>
       </Button>
-      <p className="text-xs text-muted-foreground">Google or GitHub · Separate test profile</p>
+      {open ? <>
+        <p className="text-sm">Create a verified account, then choose applicant or employer.</p>
+        <div className="flex justify-between gap-3 text-sm underline">
+          <a href="/auth/trial/start?intent=register">Create account</a>
+          <a href="/auth/trial/start?intent=recover">Forgot password?</a>
+        </div>
+        <p className="text-xs text-muted-foreground">For recovery, enter your login name and choose Forgot password on the password screen.</p>
+      </> : <p className="text-xs text-muted-foreground">Google, GitHub or a linked test account</p>}
     </div>
     <SignIn />
   </main>

@@ -1,6 +1,6 @@
 import { auth } from "@/services/identity/session"
 import { beginLogin } from "@/services/identity/oidc"
-import { cookieOptions, flowCookie, staging, trialEnabled } from "@/services/identity/policy"
+import { cookieOptions, flowCookie, registrationEnabled, staging, trialEnabled } from "@/services/identity/policy"
 import { connection, NextResponse } from "next/server"
 
 export async function GET(request: Request) {
@@ -9,7 +9,10 @@ export async function GET(request: Request) {
   if ((await auth()).userId) return NextResponse.redirect(staging + "/")
   if (request.headers.get("sec-fetch-site") === "cross-site") return new Response(null, { status: 403 })
   try {
-    const { url, flow } = await beginLogin()
+    const intent = new URL(request.url).searchParams.get("intent")
+    const action = intent === "register" || intent === "recover" ? intent : "login"
+    if (action !== "login" && !registrationEnabled()) return new Response(null, { status: 404 })
+    const { url, flow } = await beginLogin(action)
     const response = NextResponse.redirect(url, 303)
     response.headers.set("Cache-Control", "private, no-store")
     response.cookies.set(flowCookie, flow, { ...cookieOptions, maxAge: 600 })

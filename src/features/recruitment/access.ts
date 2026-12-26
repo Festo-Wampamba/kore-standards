@@ -1,5 +1,5 @@
 import { clerkClient } from "@clerk/nextjs/server"
-import { auth } from "@/services/identity/session"
+import { auth, getTrialSession } from "@/services/identity/session"
 import { organizations } from "@/services/identity/store"
 import { cache } from "react"
 
@@ -9,10 +9,11 @@ export const reviewerIds = () => ids(process.env.KORE_REVIEWER_IDS)
 export const actor = cache(async () => {
   const { userId, orgId, has } = await auth()
   if (!userId) return null
+  const clerk = !(await getTrialSession())
   return {
     userId, orgId,
-    verifier: ids(process.env.KORE_VERIFIER_IDS).includes(userId),
-    reviewer: reviewerIds().includes(userId),
+    verifier: clerk && ids(process.env.KORE_VERIFIER_IDS).includes(userId),
+    reviewer: clerk && reviewerIds().includes(userId),
     request: !!orgId && (has({ permission: "org:job_listings:create" }) || has({ permission: "org:job_listings:update" })),
     stage: !!orgId && has({ permission: "org:job_listing_applications:change_stage" }),
     rate: !!orgId && has({ permission: "org:job_listing_applications:change_rating" }),

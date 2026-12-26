@@ -53,6 +53,8 @@ services:
       APP_URL: ${APP_URL:?set the external HTTPS origin}
       # Only the exact staging origin can run the allowlisted identity trial.
       KORE_ZITADEL_TRIAL: ${KORE_ZITADEL_TRIAL:-true}
+      KORE_ZITADEL_REGISTRATION: ${KORE_ZITADEL_REGISTRATION:-false}
+      KORE_ZITADEL_LINKING: ${KORE_ZITADEL_LINKING:-true}
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: kore
