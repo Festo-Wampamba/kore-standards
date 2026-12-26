@@ -1,4 +1,6 @@
-import { auth, clerkClient } from "@clerk/nextjs/server"
+import { clerkClient } from "@clerk/nextjs/server"
+import { auth } from "@/services/identity/session"
+import { organizations } from "@/services/identity/store"
 import { cache } from "react"
 
 const ids = (value?: string) => (value ?? "").split(",").map(id => id.trim()).filter(Boolean)
@@ -22,6 +24,10 @@ export type Actor = NonNullable<Awaited<ReturnType<typeof actor>>>
 // The active organization alone cannot rule out membership in another employer.
 export const independent = cache(async (organizationId: string, userId: string) => {
   try {
+    if (organizationId.startsWith("zitadel_")) {
+      return !(await organizations(userId)).some(org => org.id === organizationId)
+    }
+    if (userId.startsWith("zitadel_")) return false
     const client = await clerkClient()
     const memberships = await client.organizations.getOrganizationMembershipList({
       organizationId, userId: [userId], limit: 1,

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ClerkProvider } from "@/services/clerk/components/ClerkProvider";
+import { IdentityProvider } from "@/services/identity/components/IdentityProvider";
 import { Toaster } from "@/components/ui/sonner";
 
 const geistSans = Geist({
@@ -29,10 +30,12 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased font-sans dark`}
       >
-        <ClerkProvider>
-          {children}
-          <Toaster />
-        </ClerkProvider>
+        <IdentityProvider>
+          <ClerkProvider>
+            {children}
+            <Toaster />
+          </ClerkProvider>
+        </IdentityProvider>
       </body>
     </html>
   );

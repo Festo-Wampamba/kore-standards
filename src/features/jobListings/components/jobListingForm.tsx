@@ -1,6 +1,7 @@
 "use client";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
+import { useTrialAuth } from "@/services/identity/components/TrialSessionProvider";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, ChevronsUpDown, X } from "lucide-react";
@@ -74,12 +75,25 @@ type ListingFormProps = {
 };
 
 export function JobListingForm({ jobListing }: ListingFormProps) {
+  return (
+    <Suspense fallback={null}>
+      <AuthenticatedJobListingForm jobListing={jobListing} />
+    </Suspense>
+  );
+}
+
+function AuthenticatedJobListingForm({ jobListing }: ListingFormProps) {
+  const { session } = useTrialAuth();
   const { isLoaded, userId, orgId } = useAuth();
-  if (!isLoaded || !userId || !orgId) return null;
-  if (jobListing && jobListing.organizationId !== orgId) return null;
+  const resolvedUserId = session?.userId ?? userId;
+  const resolvedOrgId = session ? session.orgId : orgId;
+  // A trial session is the source of truth while it is active. Clerk remains
+  // the default path when no trial session exists.
+  if ((!session && !isLoaded) || !resolvedUserId || !resolvedOrgId) return null;
+  if (jobListing && jobListing.organizationId !== resolvedOrgId) return null;
   // Next.js retains the new-listing form across navigations, including org switches.
-  return <ScopedListingForm key={`${userId}:${orgId}:${jobListing?.id ?? "new"}`}
-    orgId={orgId} jobListing={jobListing} />;
+  return <ScopedListingForm key={`${resolvedUserId}:${resolvedOrgId}:${jobListing?.id ?? "new"}`}
+    orgId={resolvedOrgId} jobListing={jobListing} />;
 }
 
 function ScopedListingForm({ jobListing, orgId }: ListingFormProps & { orgId: string }) {

@@ -3,7 +3,7 @@ import { OrganizationTable } from "@/drizzle/schema";
 import { UserTable } from "@/drizzle/schema/user";
 import { getOrganizationIdTag } from "@/features/organizations/db/cache/organization";
 import { getUserIdTag } from "@/features/users/db/cache/users";
-import { auth } from "@clerk/nextjs/server";
+import { auth } from "@/services/identity/session";
 import { eq } from "drizzle-orm";
 import { cacheTag } from "next/cache";
 

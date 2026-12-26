@@ -4,6 +4,7 @@ import { relations } from "drizzle-orm";
 import { UserResumeTable } from "./userResume";
 import { UserNotificationSettingsTable } from "./userNotificationSettings";
 import { OrganizationUserSettingsTable } from "./organizationUserSettings";
+import { OrganizationMembershipTable } from "./organizationMembership";
 
 export const UserTable = pgTable("users", {
     id: varchar().primaryKey(),
@@ -18,4 +19,5 @@ export const userRelations = relations(UserTable, ({ one, many }) => ({
     notificationSettings: one(UserNotificationSettingsTable),
     resume: one(UserResumeTable),
     organizationUserSettings: many(OrganizationUserSettingsTable),
+    organizationMemberships: many(OrganizationMembershipTable),
 }))

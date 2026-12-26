@@ -18,6 +18,7 @@ const dailyAlertCron = "TZ=Africa/Kampala 0 7 * * *"
 
 async function isCurrentOrganizationMember(userId: string, organizationId: string): Promise<boolean> {
   try {
+    if (organizationId.startsWith("zitadel_") || userId.startsWith("zitadel_")) return false
     const client = await clerkClient()
     const memberships = await client.organizations.getOrganizationMembershipList({
       organizationId,
@@ -113,7 +114,7 @@ export const dailyAlerts = inngest.createFunction(
       return runDailyAlerts({
         now,
         jobs,
-        candidates: candidateRows,
+        candidates: candidateRows.filter(row => !row.userId.startsWith("zitadel_")),
         employers: employerRows,
         applications,
         appUrl: process.env.APP_URL,

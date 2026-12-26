@@ -57,6 +57,13 @@
       "when": 1797926580324,
       "tag": "0007_hiring_events",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798317284791,
+      "tag": "0008_zitadel_identity_store",
+      "breakpoints": true
     }
   ]
 }

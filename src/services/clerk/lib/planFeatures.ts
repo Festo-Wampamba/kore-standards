@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server"
+import { auth } from "@/services/identity/session"
 
 type PlanFeature = 
   | "post_1_job_listing"

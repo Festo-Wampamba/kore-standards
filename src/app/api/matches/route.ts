@@ -1,5 +1,5 @@
 import { sameOrigin } from "@/features/operations/origin"
-import { auth } from "@clerk/nextjs/server"
+import { auth } from "@/services/identity/session"
 import { findMatches, searchInput } from "@/features/matching/search"
 
 export async function POST(request: Request) {

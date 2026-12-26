@@ -1,4 +1,4 @@
-import { auth } from "@clerk/nextjs/server"
+import { auth } from "@/services/identity/session"
 
 type UserPermission = 
   | "org:job_listings:create"

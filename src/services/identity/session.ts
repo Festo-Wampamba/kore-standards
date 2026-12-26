@@ -1,0 +1,27 @@
+import { auth as clerkAuth } from "@clerk/nextjs/server"
+import { cookies } from "next/headers"
+import { connection } from "next/server"
+import { cache } from "react"
+import { sessionCookie, trialEnabled, trialHas } from "./policy"
+import { readSession } from "./store"
+
+export { trialEnabled } from "./policy"
+
+export const getTrialSession = cache(async () => {
+  const token = (await cookies()).get(sessionCookie)?.value
+  if (!token || !trialEnabled()) return null
+  await connection()
+  return readSession(token)
+})
+
+// Resolve a single identity for user data, organization and entitlements.
+// Do not inherit a Clerk permission or plan while a trial session is active.
+export const auth = cache(async () => {
+  const trial = await getTrialSession()
+  if (!trial) return clerkAuth()
+  return {
+    userId: trial.userId,
+    orgId: trial.orgId,
+    has: (check: { permission?: string; feature?: string }) => trialHas(trial.orgId ? trial.role : null, check),
+  }
+})

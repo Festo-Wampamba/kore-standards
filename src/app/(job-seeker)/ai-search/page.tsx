@@ -1,5 +1,5 @@
 import { Suspense } from "react"
-import { auth } from "@clerk/nextjs/server"
+import { auth } from "@/services/identity/session"
 import { redirect } from "next/navigation"
 import { currentSummary } from "@/features/matching/summary"
 import { MatchForm } from "@/features/matching/MatchForm"

@@ -1,0 +1,20 @@
+import { auth } from "@/services/identity/session"
+import { beginLogin } from "@/services/identity/oidc"
+import { cookieOptions, flowCookie, staging, trialEnabled } from "@/services/identity/policy"
+import { connection, NextResponse } from "next/server"
+
+export async function GET(request: Request) {
+  await connection()
+  if (!trialEnabled()) return new Response(null, { status: 404 })
+  if ((await auth()).userId) return NextResponse.redirect(staging + "/")
+  if (request.headers.get("sec-fetch-site") === "cross-site") return new Response(null, { status: 403 })
+  try {
+    const { url, flow } = await beginLogin()
+    const response = NextResponse.redirect(url, 303)
+    response.headers.set("Cache-Control", "private, no-store")
+    response.cookies.set(flowCookie, flow, { ...cookieOptions, maxAge: 600 })
+    return response
+  } catch {
+    return new Response("The staging identity service is unavailable. Return to /sign-in to use Clerk.", { status: 503 })
+  }
+}

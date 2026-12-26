@@ -51,6 +51,8 @@ services:
       clamav: { condition: service_healthy }
     environment:
       APP_URL: ${APP_URL:?set the external HTTPS origin}
+      # Only the exact staging origin can run the allowlisted identity trial.
+      KORE_ZITADEL_TRIAL: ${KORE_ZITADEL_TRIAL:-true}
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: kore

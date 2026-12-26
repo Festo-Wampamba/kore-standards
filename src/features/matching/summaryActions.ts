@@ -1,6 +1,6 @@
 "use server"
 
-import { auth } from "@clerk/nextjs/server"
+import { auth } from "@/services/identity/session"
 import { revalidatePath } from "next/cache"
 import { currentSummary, summarizeVersion } from "./summary"
 
