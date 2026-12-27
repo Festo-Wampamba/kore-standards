@@ -16,6 +16,7 @@
     "inngest": "inngest-cli dev -u http://localhost:3000/api/inngest",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "identity:backfill": "node scripts/identity-backfill.mjs",
     "identity:reconcile": "node scripts/identity-reconcile.mjs",
     "identity:restore": "bash scripts/test-identity-restore.sh",
     "test:restore": "bash scripts/test-restore.sh",

@@ -42,6 +42,16 @@ Trial employers can open Pilot plan and usage from the employer menu. Owners and
 4. Test with a synthetic applicant. Upload a PDF under Clerk, link with MFA, compare the downloaded bytes, disconnect, and confirm Clerk can still download the original while ZITADEL cannot. In a browser verify the Google and GitHub return paths, employer switching, account security, reviewer restrictions, and sign-out. Remove only the temporary fixtures.
 5. Keep production on Clerk. A staging match does not verify production ownership, entitlements or consent. Require a separate production inventory, billing review, verified sender and inbox tests, production preflight, recovery drill and pilot approval before a cutover. Do not put live credentials in staging.
 
+## Phase 7.8 Clerk directory repair
+
+Run these commands **inside the staging web container**. The repair copies missing user and organization profiles under their original Clerk IDs. It does not merge by email, enroll users in ZITADEL, grant roles, approve employers, subscribe anyone to alerts or change billing.
+
+1. Run `node scripts/identity-reconcile.mjs` and review the missing counts. Check Clerk membership and billing for each affected employer. Pause directory edits during the repair.
+2. Run `node scripts/identity-backfill.mjs` for a read-only preview. Confirm the user and organization counts. A conflicting email, duplicate ID, locked account or unverified primary email stops the batch. Resolve conflicts in the source system and repeat the preview.
+3. For an approved staging repair, run `node scripts/identity-backfill.mjs --apply <plan>` using the digest from the preview. The command checks the staging origin, development key and database target, refetches the directory and verifies the pending insert set inside one transaction. A changed plan aborts. The command is limited to a directory of 100 total entries. It never overwrites existing profiles or preferences.
+4. Preview again. Both missing counts should be zero. Reconcile again and check `directoryMatched`. Exit 2 can still indicate voluntary links, Clerk-managed organizations or paid-plan review. Do not remove those controls to get a green report. Only the Clerk session may use existing Clerk organization privileges. Trial memberships are separate.
+5. If the database write fails, the transaction rolls back. If the connection drops, run another preview before retrying. After commit, investigate unexpected rows by their Clerk ID. Do not bulk-delete them because applicant and employer records cascade.
+
 ## Operating limits and rollback
 
 A KORE session lasts up to one hour. KORE stores only a hash of the opaque session token and rechecks local membership on access. Tokens from the provider are discarded after login. Revocation relies on signed events. If delivery fails or is delayed, revoke the affected identity_sessions rows directly. KORE refreshes standalone names and verified emails on sign-in. KORE does not import paid plans or migrate accounts in bulk.

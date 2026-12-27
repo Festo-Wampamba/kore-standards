@@ -6,7 +6,7 @@ import { assertSafeTarget, auditSnapshot, connectionString, STAGING_APP_URL } fr
 const pageSize = 100
 const maxRecords = 10000
 
-async function directory(get, resource, expected) {
+export async function directory(get, resource, expected, collect) {
   const ids = new Set()
   const pattern = resource === "users" ? /^user_[a-zA-Z0-9]+$/ : /^org_[a-zA-Z0-9]+$/
   do {
@@ -20,9 +20,11 @@ async function directory(get, resource, expected) {
         !Array.isArray(rows) || rows.length > pageSize || (!rows.length && ids.size !== expected)) {
       throw new Error("Incomplete directory")
     }
-    for (const { id } of rows) {
-      if (!pattern.test(id) || ids.has(id)) throw new Error("Invalid or duplicate directory entry")
+    for (const row of rows) {
+      const { id } = row
+      if (typeof id !== "string" || !pattern.test(id) || ids.has(id)) throw new Error("Invalid or duplicate directory entry")
       ids.add(id)
+      collect?.(row)
     }
   } while (ids.size < expected)
   if (ids.size !== expected) throw new Error("Directory changed")
@@ -63,24 +65,32 @@ export function summarize(directory, counts, database) {
   }
   add("non_default_plans_require_review", directory.billing.nonDefaultPlan)
   add("unresolved_plans", directory.billing.unresolved)
-  return { scope: "Clerk Development and KORE staging", users: coverage("users"),
-    organizations: coverage("organizations"), billing: directory.billing,
+  const users = coverage("users")
+  const organizations = coverage("organizations")
+  const directoryMatched = [users, organizations].every(group =>
+    group.missingFromClerk === 0 && group.missingFromKore === 0)
+  return { scope: "Clerk Development and KORE staging", users, organizations, directoryMatched,
+    billing: directory.billing,
     blockers, reconciled: blockers.length === 0, cutoverAuthorized: false }
 }
 
-export async function reconcile(env = process.env) {
+export function stagingReader(env) {
   assertSafeTarget(env)
   if (env.APP_URL !== STAGING_APP_URL || !env.CLERK_SECRET_KEY?.startsWith("sk_test_")) {
     throw new Error("Expected staging with Clerk Development")
   }
-  const directory = await readDirectory(async path => {
+  return async path => {
     const response = await fetch("https://api.clerk.com/v1/" + path, {
       headers: { Authorization: "Bearer " + env.CLERK_SECRET_KEY },
       redirect: "error", signal: AbortSignal.timeout(10000),
     })
     if (!response.ok) throw new Error("Clerk unavailable")
     return response.json()
-  })
+  }
+}
+
+export async function reconcile(env = process.env) {
+  const directory = await readDirectory(stagingReader(env))
   const client = new pg.Client({ connectionString: connectionString(env), connectionTimeoutMillis: 5000 })
   await client.connect()
   try {
