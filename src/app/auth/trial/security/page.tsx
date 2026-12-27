@@ -1,4 +1,6 @@
 import { LinkButton } from "./LinkButton"
+import { SignOutButton } from "@clerk/nextjs"
+import { clerkProof } from "@/services/identity/clerkProof"
 import { auth } from "@clerk/nextjs/server"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
@@ -9,7 +11,6 @@ import { getTrialSession } from "@/services/identity/session"
 import { isLinked } from "@/services/identity/link"
 
 const notices = {
-  fresh: "Clerk needs a recent identity check. Choose the button below to verify with Clerk, then finish ZITADEL sign-in within five minutes.",
   failed: "No account was linked. Check both verified addresses and use a fresh ZITADEL login with two factors.",
   linked: "Your sign-ins are linked. Open KORE in a private window and choose Continue with ZITADEL to use your linked account.",
   removed: "The link was removed and all KORE sessions using it were revoked.",
@@ -26,6 +27,7 @@ async function Security({ searchParams }: Props) {
   const { userId } = await auth()
   if (!trial && !userId) redirect("/sign-in")
   const linked = userId && !trial && await isLinked(userId)
+  const needsSignIn = !trial && (linked || linkingEnabled()) && !await clerkProof(2)
   const { notice } = await searchParams
   return <main className="mx-auto max-w-xl space-y-5 px-5 py-12">
     <p className="text-sm text-muted-foreground">KORE Standards · Uganda pilot</p>
@@ -46,7 +48,15 @@ async function Security({ searchParams }: Props) {
         <h2 className="text-xl font-medium">Your Clerk account</h2>
         <p>{linked ? "Disconnecting ends linked KORE sessions. Your Clerk account and applications stay intact." :
           "Linking gives the verified ZITADEL account access to your existing KORE profile, CV, applications and employer organizations with your current KORE permissions. Use the same verified email and two-step verification. KORE manages migrated teams and plan limits."}</p>
-        <LinkButton linked={!!linked} />
+        {needsSignIn ? <>
+          <p role="status">Clerk needs a fresh sign-in with a verified email. Sign out here and sign back in with the same Clerk account. You’ll return here to confirm your choice.</p>
+          <SignOutButton redirectUrl="/sign-in?trial=link">
+            <Button type="button">Sign out and sign back in with Clerk</Button>
+          </SignOutButton>
+        </> : <>
+          {!linked && <p>Continue now with the same email and your ZITADEL authenticator. Finish within five minutes of signing in to Clerk.</p>}
+          <LinkButton linked={!!linked} />
+        </>}
       </form>}
     <Link className="underline" href={trial ? "/auth/trial/organizations" : "/"}>Back to KORE</Link>
   </main>

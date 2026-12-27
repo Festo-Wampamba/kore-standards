@@ -16,7 +16,13 @@ async function SignInOptions({ searchParams }: Props) {
   if (await getTrialSession()) redirect("/auth/trial/organizations")
   if (!trialEnabled()) return <SignIn />
   const open = registrationEnabled()
-  const failed = (await searchParams).trial === "failed"
+  const { trial } = await searchParams
+  if (trial === "link") return <main className="mx-auto max-w-md space-y-4 px-4 py-6">
+    <h1 className="text-xl font-semibold">Confirm your KORE account</h1>
+    <p>Use the same Clerk account. After signing in, you’ll return to Account security.</p>
+    <SignIn forceRedirectUrl="/auth/trial/security" />
+  </main>
+  const failed = trial === "failed"
   return <main className="flex max-h-screen flex-col items-center gap-4 overflow-y-auto px-3 py-6">
     <div className="w-full max-w-sm space-y-2 rounded-xl border p-4">
       <p className="text-sm font-semibold">Uganda pilot · {open ? "Applicants and employers" : "Approved testers"}</p>

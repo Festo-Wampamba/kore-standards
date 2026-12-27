@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     if (!await clerkProof(2)) return reverificationErrorResponse({ level: "multi_factor", afterMinutes: 2 })
     return NextResponse.json({ ready: true }, { headers: { "Cache-Control": "private, no-store" } })
   }
-  const proof = await clerkProof()
+  const proof = await clerkProof(2)
   if (!proof) return NextResponse.redirect(back + "?notice=fresh", 303)
   if (action === "unlink") {
     await unlink(proof.userId)
