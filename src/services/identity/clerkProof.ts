@@ -1,15 +1,14 @@
 import { auth, clerkClient, currentUser } from "@clerk/nextjs/server"
+import { freshLinkFactors } from "./linkFreshness"
 import { getTrialSession } from "./session"
 
-export async function clerkProof() {
+export async function clerkProof(limit = 5) {
   if (await getTrialSession()) return null
   const { userId, sessionId, factorVerificationAge } = await auth()
   if (!userId || !sessionId || !factorVerificationAge) return null
-  const [first, second] = factorVerificationAge
-  if (first < 0 || first > 5) return null
   const user = await currentUser()
   if (!user || user.id !== userId || user.banned || user.locked ||
-      (user.twoFactorEnabled && (second < 0 || second > 5))) return null
+      !freshLinkFactors(factorVerificationAge, user.twoFactorEnabled, limit)) return null
   const address = user.primaryEmailAddress
   if (!address || address.verification?.status !== "verified") return null
   return { userId, sessionId, email: address.emailAddress }

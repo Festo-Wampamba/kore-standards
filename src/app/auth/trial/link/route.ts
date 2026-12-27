@@ -1,3 +1,4 @@
+import { reverificationErrorResponse } from "@clerk/nextjs/server"
 import { NextResponse } from "next/server"
 import { sameOrigin } from "@/features/operations/origin"
 import { ensureUser } from "@/services/clerk/lib/ensureUser"
@@ -10,9 +11,13 @@ export async function POST(request: Request) {
   if (!trialEnabled()) return new Response(null, { status: 404 })
   if (!sameOrigin(request)) return new Response(null, { status: 403 })
   const back = staging + "/auth/trial/security"
+  const action = (await request.formData()).get("action")
+  if (action === "check") {
+    if (!await clerkProof(2)) return reverificationErrorResponse({ level: "multi_factor", afterMinutes: 2 })
+    return NextResponse.json({ ready: true }, { headers: { "Cache-Control": "private, no-store" } })
+  }
   const proof = await clerkProof()
   if (!proof) return NextResponse.redirect(back + "?notice=fresh", 303)
-  const action = (await request.formData()).get("action")
   if (action === "unlink") {
     await unlink(proof.userId)
     return NextResponse.redirect(back + "?notice=removed", 303)

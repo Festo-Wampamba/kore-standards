@@ -1,3 +1,4 @@
+import { LinkButton } from "./LinkButton"
 import { auth } from "@clerk/nextjs/server"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
@@ -8,9 +9,9 @@ import { getTrialSession } from "@/services/identity/session"
 import { isLinked } from "@/services/identity/link"
 
 const notices = {
-  fresh: "Sign out and sign back in with Clerk, verify your email, then retry within five minutes.",
+  fresh: "Clerk needs a recent identity check. Choose the button below to verify with Clerk, then finish ZITADEL sign-in within five minutes.",
   failed: "No account was linked. Check both verified addresses and use a fresh ZITADEL login with two factors.",
-  linked: "Your sign-ins are linked. You are still using Clerk.",
+  linked: "Your sign-ins are linked. Open KORE in a private window and choose Continue with ZITADEL to use your linked account.",
   removed: "The link was removed and all KORE sessions using it were revoked.",
 }
 type Props = { searchParams: Promise<{ notice?: string }> }
@@ -45,7 +46,7 @@ async function Security({ searchParams }: Props) {
         <h2 className="text-xl font-medium">Your Clerk account</h2>
         <p>{linked ? "Disconnecting ends linked KORE sessions. Your Clerk account and applications stay intact." :
           "Linking gives the verified ZITADEL account access to your existing KORE profile, CV, applications and employer organizations with your current KORE permissions. Use the same verified email and two-step verification. KORE manages migrated teams and plan limits."}</p>
-        <Button name="action" value={linked ? "unlink" : "link"}>{linked ? "Disconnect ZITADEL" : "Verify and link ZITADEL"}</Button>
+        <LinkButton linked={!!linked} />
       </form>}
     <Link className="underline" href={trial ? "/auth/trial/organizations" : "/"}>Back to KORE</Link>
   </main>
