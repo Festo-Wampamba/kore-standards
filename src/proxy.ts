@@ -7,7 +7,7 @@ const isPublicRoute = createRouteMatcher(["/api/identity/events", "/auth/trial/s
 export default clerkMiddleware(async (auth, req) => {
   if (!isPublicRoute(req)) {
     const token = req.cookies.get(sessionCookie)?.value
-    if (token && trialEnabled() && await readSession(token)) return
+    if (token && trialEnabled() && await readSession(token, true)) return
     // A Clerk session alone cannot authorize mutations on a trial team.
     if (req.method === "POST" && (req.nextUrl.pathname === "/auth/trial/switch" ||
       req.nextUrl.pathname.startsWith("/auth/trial/invite/"))) {

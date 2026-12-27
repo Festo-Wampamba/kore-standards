@@ -1,8 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { and, asc, eq, gt, sql } from "drizzle-orm"
 import { canProvision, linkingEnabled } from "./policy"
+import { employerSnapshot, verifiedAccess } from "./employers"
 import { db } from "@/drizzle/db"
 import {
+  EmployerAccessTable,
   IdentityLinkTable,
   IdentitySessionTable,
   OrganizationMembershipTable,
@@ -20,7 +22,31 @@ export type ProvisionInput = {
   name: string
 }
 
-export type IdentitySession = {
+type EmployerAccess = NonNullable<ReturnType<typeof verifiedAccess>>
+
+async function migratedAccess(userId: string, orgId: string, role: string) {
+  const key = process.env.CLERK_SECRET_KEY
+  if (!linkingEnabled() || !key?.startsWith("sk_test_")) return null
+  const [saved] = await db.select({ snapshot: EmployerAccessTable.snapshot }).from(EmployerAccessTable)
+    .innerJoin(IdentityLinkTable, eq(IdentityLinkTable.userId, userId))
+    .where(eq(EmployerAccessTable.organizationId, orgId))
+  if (!saved) return null
+  try {
+    const live = await employerSnapshot(orgId, async path => {
+      const response = await fetch("https://api.clerk.com/v1/" + path, {
+        headers: { Authorization: "Bearer " + key }, cache: "no-store",
+        redirect: "error", signal: AbortSignal.timeout(5000),
+      })
+      if (!response.ok) throw invalidSession()
+      return response.json()
+    })
+    return verifiedAccess(saved.snapshot, live, userId, role)
+  } catch {
+    return null
+  }
+}
+
+export type IdentitySession = Partial<EmployerAccess> & {
   userId: string
   name: string
   orgId: string | null
@@ -153,7 +179,7 @@ export async function loginWithProfile(
   })
 }
 
-export async function readSession(token: string): Promise<IdentitySession | null> {
+export async function readSession(token: string, principalOnly = false): Promise<IdentitySession | null> {
   if (typeof token !== "string" || token.length === 0) return null
 
   const [row] = await db
@@ -182,7 +208,10 @@ export async function readSession(token: string): Promise<IdentitySession | null
     .limit(1)
 
   if (!row || (!row.userId.startsWith("zitadel_") && !linkingEnabled())) return null
-  if (!row.membershipId || !row.orgId || !row.orgName || !row.role) {
+  const migrated = row.orgId?.startsWith("org_")
+  const access = !principalOnly && migrated && row.orgId && row.role
+    ? await migratedAccess(row.userId, row.orgId, row.role) : null
+  if (principalOnly || (migrated && !access) || !row.membershipId || !row.orgId || !row.orgName || !row.role) {
     return {
       userId: row.userId,
       name: row.name,
@@ -197,6 +226,7 @@ export async function readSession(token: string): Promise<IdentitySession | null
     name: row.name,
     orgId: row.orgId,
     orgName: row.orgName,
+    ...access,
     role: row.role,
   }
 }
@@ -221,7 +251,9 @@ export async function organizations(userId: string): Promise<IdentityOrganizatio
     .where(eq(OrganizationMembershipTable.userId, safeUserId))
     .orderBy(asc(OrganizationMembershipTable.createdAt), asc(OrganizationTable.id))
 
-  return rows
+  const visible = await Promise.all(rows.map(async row =>
+    !row.id.startsWith("org_") || !!await migratedAccess(userId, row.id, row.role)))
+  return rows.filter((_, i) => visible[i])
 }
 
 export async function createOrganization(token: string, name: string): Promise<void> {
@@ -273,14 +305,17 @@ export async function switchOrganization(token: string, orgId: string | null): P
 
     if (orgId !== null) {
       const [membership] = await tx
-        .select({ userId: OrganizationMembershipTable.userId })
+        .select({ role: OrganizationMembershipTable.role })
         .from(OrganizationMembershipTable)
         .where(and(
           eq(OrganizationMembershipTable.userId, session.userId),
           eq(OrganizationMembershipTable.organizationId, orgId),
         ))
         .limit(1)
-      if (!membership) throw new Error("Not authorized for this organization")
+      if (!membership || (orgId.startsWith("org_") &&
+          !await migratedAccess(session.userId, orgId, membership.role))) {
+        throw new Error("Not authorized for this organization")
+      }
     }
 
     await tx

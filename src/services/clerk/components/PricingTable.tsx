@@ -7,10 +7,25 @@ import { getPublishedListingLimit } from "@/features/jobListings/lib/planLimits"
 import { getTrialSession } from "@/services/identity/session"
 import { PricingTable as ClerkPricingTable } from "@clerk/nextjs"
 
+type TrialSession = NonNullable<Awaited<ReturnType<typeof getTrialSession>>>
+type ClerkTrialPlan = NonNullable<TrialSession["plan"]>
+
 export async function PricingTable() {
   const trial = await getTrialSession()
   if (trial) {
     const usage = await getCurrentOrganizationListingUsage()
+    const clerkPlan = trial.orgId?.startsWith("org_") && trial.plan
+    if (clerkPlan) {
+      return (
+        <ClerkTrialPricingTable
+          organizationName={trial.orgName}
+          role={trial.role}
+          plan={clerkPlan}
+          usage={usage}
+        />
+      )
+    }
+
     return (
       <TrialPricingTable
         organizationName={trial.orgName}
@@ -25,6 +40,79 @@ export async function PricingTable() {
       for="organization"
       newSubscriptionRedirectUrl="/employer/pricing"
     />
+  )
+}
+
+function ClerkTrialPricingTable({
+  organizationName,
+  role,
+  plan,
+  usage,
+}: {
+  organizationName: string | null
+  role: TrialSession["role"]
+  plan: ClerkTrialPlan
+  usage: CurrentOrganizationListingUsage | null
+}) {
+  const publishedUsage = usage
+    ? formatPlanUsage(usage.published, plan.published)
+    : "Unavailable for this session"
+  const featuredUsage = usage
+    ? formatPlanUsage(usage.featured, plan.featured)
+    : "Unavailable for this session"
+
+  return (
+    <div className="grid w-full max-w-2xl gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Clerk employer plan</CardTitle>
+          <CardDescription>
+            {organizationName ?? "Your employer organization"} is synchronized from Clerk.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm">
+          <p className="rounded-md border border-primary/30 bg-primary/10 p-3">
+            Membership and billing are managed by Clerk. Plan changes are not available
+            through the Uganda trial.
+          </p>
+          <p className="text-muted-foreground">
+            Your KORE access follows the synchronized Clerk organization membership and
+            permissions.
+          </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Current plan and usage</CardTitle>
+          <CardDescription>Usage is limited to the active employer organization.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 text-sm">
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-md border p-3">
+              <dt className="text-muted-foreground">Plan</dt>
+              <dd className="mt-1 font-medium">{plan.slug}</dd>
+              <p className="mt-1 text-muted-foreground">Limits synchronized from Clerk.</p>
+            </div>
+            <div className="rounded-md border p-3">
+              <dt className="text-muted-foreground">Published vacancies</dt>
+              <dd className="mt-1 font-medium">{publishedUsage}</dd>
+            </div>
+            <div className="rounded-md border p-3">
+              <dt className="text-muted-foreground">Featured vacancies</dt>
+              <dd className="mt-1 font-medium">{featuredUsage}</dd>
+            </div>
+            <div className="rounded-md border p-3">
+              <dt className="text-muted-foreground">Organization membership</dt>
+              <dd className="mt-1 font-medium">{formatMembership(role)}</dd>
+              <p className="mt-1 text-muted-foreground">
+                Permissions match your synchronized Clerk membership.
+              </p>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
+    </div>
   )
 }
 
@@ -120,4 +208,15 @@ function formatUsage(used: number, limit: number | null) {
   if (limit === Number.POSITIVE_INFINITY) return `${used} used · unlimited`
   if (limit == null) return `${used} used · not included`
   return `${used} / ${limit} used`
+}
+
+function formatPlanUsage(used: number, limit: number | "unlimited") {
+  if (limit === "unlimited") return `${used} used · unlimited`
+  return `${used} / ${limit} used`
+}
+
+function formatMembership(role: TrialSession["role"]) {
+  if (role === "owner") return "Owner"
+  if (role === "reviewer") return "Reviewer"
+  return "No active role"
 }

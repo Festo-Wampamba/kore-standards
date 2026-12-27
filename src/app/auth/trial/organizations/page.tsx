@@ -15,6 +15,7 @@ async function Chooser({ searchParams }: Pick<PageProps<"/auth/trial/organizatio
   const session = await getTrialSession()
   if (!session) redirect("/sign-in")
   const orgs = await organizations(session.userId)
+  const clerkOrganization = session.orgId?.startsWith("org_") === true
   const action = "/auth/trial/switch"
   const params = await searchParams
   return <main className="mx-auto max-w-xl space-y-6 px-5 py-12">
@@ -47,7 +48,10 @@ async function Chooser({ searchParams }: Pick<PageProps<"/auth/trial/organizatio
     <section className="space-y-2 border-t pt-5" aria-label="Trial account settings">
       <h2 className="text-xl font-medium">Account and organization settings</h2>
       <Link className="text-sm underline underline-offset-4" href="/auth/trial/security">Security and account settings</Link>
-      {session.orgId && session.role === "owner" && <p>
+      {clerkOrganization && <p className="text-sm text-muted-foreground">
+        Membership and permissions for this synchronized employer organization are managed by Clerk.
+      </p>}
+      {session.orgId && !clerkOrganization && session.role === "owner" && <p>
         <Link className="text-sm underline underline-offset-4" href="/auth/trial/invite">Manage members and invitations</Link>
       </p>}
     </section>

@@ -213,16 +213,21 @@ async function UpgradePopover({
   popoverText: ReactNode;
 }) {
   const trial = await getTrialSession();
+  const migratedClerkEmployer = Boolean(trial?.orgId?.startsWith("org_") && trial.plan);
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline">{buttonText}</Button>
       </PopoverTrigger>
       <PopoverContent className="flex flex-col gap-2">
-        {trial ? "The Uganda pilot allows one published vacancy at a time. Featured listings are unavailable." : popoverText}
-        <Button asChild>
+        {migratedClerkEmployer
+          ? "Your synchronized Clerk plan has reached its listing limit. Membership and billing are managed by Clerk."
+          : trial
+            ? "The Uganda pilot allows one published vacancy at a time. Featured listings are unavailable."
+            : popoverText}
+        {!migratedClerkEmployer && <Button asChild>
           <Link href="/employer/pricing">{trial ? "View pilot usage" : "Upgrade Plan"}</Link>
-        </Button>
+        </Button>}
       </PopoverContent>
     </Popover>
   );

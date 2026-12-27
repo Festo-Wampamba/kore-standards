@@ -27,7 +27,7 @@ export default function Page(props: Props) {
 async function Manage({ searchParams }: Props) {
   const session = await getTrialSession()
   if (!session) redirect("/sign-in")
-  if (!session.orgId || session.role !== "owner") redirect("/auth/trial/organizations?error=1")
+  if (!session.orgId || session.orgId.startsWith("org_") || session.role !== "owner") redirect("/auth/trial/organizations?error=1")
 
   const token = (await cookies()).get(sessionCookie)?.value
   if (!token) redirect("/auth/trial/organizations?error=1")

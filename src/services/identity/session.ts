@@ -22,6 +22,12 @@ export const auth = cache(async () => {
   return {
     userId: trial.userId,
     orgId: trial.orgId,
-    has: (check: { permission?: string; feature?: string }) => trialHas(trial.orgId ? trial.role : null, check),
+    has: (check: { permission?: string; feature?: string }) => {
+      if (trial.orgId?.startsWith("org_")) {
+        if (check.permission) return trial.permissions?.includes(check.permission) === true
+        return !!check.feature && trial.features?.includes(check.feature) === true
+      }
+      return trialHas(trial.orgId ? trial.role : null, check)
+    },
   }
 })

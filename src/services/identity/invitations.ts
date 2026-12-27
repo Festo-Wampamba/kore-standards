@@ -129,6 +129,7 @@ async function session(tx: Transaction, rawToken: unknown, requireOrganization =
 async function owner(tx: Transaction, rawToken: unknown) {
   const active = await session(tx, rawToken, true)
   if (!active.organizationId) throw invalidSession()
+  if (active.organizationId.startsWith("org_")) throw unauthorized()
   const [membership] = await tx
     .select({ role: OrganizationMembershipTable.role })
     .from(OrganizationMembershipTable)
@@ -293,7 +294,7 @@ export async function acceptInvitation(sessionToken: string, rawInvitationToken:
       .where(eq(OrganizationInvitationTable.tokenHash, tokenHash))
       .for("update")
 
-    if (!invitation || invitation.expiresAt.getTime() <= Date.now()) throw invalidInvitation()
+    if (!invitation || invitation.organizationId.startsWith("org_") || invitation.expiresAt.getTime() <= Date.now()) throw invalidInvitation()
 
     // The original inviter must still be an owner.  This closes stale links
     // after an owner is demoted or removed before the invite is used.
