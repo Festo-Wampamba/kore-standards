@@ -1,3 +1,4 @@
+import { hasAdminFactors } from "@/features/admin/mfa"
 import { trialEnabled, sessionCookie } from "@/services/identity/policy"
 import { activeAdmin, suspended } from "@/features/admin/access"
 import { readSession } from "@/services/identity/store"
@@ -16,8 +17,8 @@ export default clerkMiddleware(async (auth, req) => {
       req.nextUrl.pathname.startsWith("/auth/trial/invite/"))) {
       return new Response(null, { status: 401 })
     }
-    const { userId } = await auth.protect()
-    if (admin) return userId && await activeAdmin(userId) ? undefined : blocked()
+    const { userId, factorVerificationAge } = await auth.protect()
+    if (admin) return userId && hasAdminFactors(factorVerificationAge) && await activeAdmin(userId) ? undefined : blocked()
     if (userId && await suspended(userId)) {
       return new Response("KORE access is suspended. Contact the pilot administrator.", {
         status: 403, headers: { "Cache-Control": "private, no-store" },
