@@ -27,6 +27,7 @@ import {
 import { getNextJobListingStatus } from "@/features/jobListings/lib/utils";
 import { getCurrentOrganization } from "@/services/clerk/lib/getCurrentAuth";
 import { hasOrgUserPermission } from "@/services/clerk/lib/orgUserPermissions";
+import { getLocalPlan } from "@/services/identity/localPlan";
 import {
   EditIcon,
   EyeIcon,
@@ -213,7 +214,10 @@ async function UpgradePopover({
   popoverText: ReactNode;
 }) {
   const trial = await getTrialSession();
-  const migratedClerkEmployer = Boolean(trial?.orgId?.startsWith("org_") && trial.plan);
+  const localPlan = trial ? null : await getLocalPlan();
+  const migratedClerkEmployer = Boolean(
+    trial?.orgId?.startsWith("org_") && trial.plan,
+  ) || localPlan != null;
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -221,7 +225,7 @@ async function UpgradePopover({
       </PopoverTrigger>
       <PopoverContent className="flex flex-col gap-2">
         {migratedClerkEmployer
-          ? "Your synchronized Clerk plan has reached its listing limit. Membership and billing are managed by Clerk."
+          ? "Your KORE-managed plan has reached its listing limit. Clerk continues to manage organization membership and permissions."
           : trial
             ? "The Uganda pilot allows one published vacancy at a time. Featured listings are unavailable."
             : popoverText}

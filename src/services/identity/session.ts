@@ -3,6 +3,7 @@ import { cookies } from "next/headers"
 import { connection } from "next/server"
 import { cache } from "react"
 import { sessionCookie, trialEnabled, trialHas } from "./policy"
+import { getLocalPlan } from "./localPlan"
 import { readSession } from "./store"
 
 export { trialEnabled } from "./policy"
@@ -18,7 +19,18 @@ export const getTrialSession = cache(async () => {
 // Do not inherit a Clerk permission or plan while a trial session is active.
 export const auth = cache(async () => {
   const trial = await getTrialSession()
-  if (!trial) return clerkAuth()
+  if (!trial) {
+    const clerk = await clerkAuth()
+    const grant = clerk.orgId && await getLocalPlan()
+    if (!grant) return clerk
+    return {
+      ...clerk,
+      has: (check: { permission?: string; feature?: string }) => {
+        if (check.permission) return clerk.has({ permission: check.permission })
+        return !!check.feature && grant.features.includes(check.feature)
+      },
+    }
+  }
   return {
     userId: trial.userId,
     orgId: trial.orgId,

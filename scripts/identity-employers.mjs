@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { pathToFileURL } from "node:url"
 import { isDeepStrictEqual } from "node:util"
 import pg from "pg"
-import { employerSnapshot, verifiedAccess } from "../src/services/identity/employers.ts"
+import { employerMembers, employerSnapshot, listingPlan } from "../src/services/identity/employers.ts"
 import { directory, stagingReader } from "./identity-reconcile.mjs"
 import { connectionString } from "./identity-readiness.mjs"
 
@@ -10,7 +10,11 @@ export async function syncEmployers(client, get, apply = /** @type {string | nul
   const ids = (await directory(get, "organizations")).sort()
   if (!ids.length || ids.length > 50) throw new Error("Unexpected staging size")
   const batch = []
-  for (const id of ids) batch.push({ id, snapshot: await employerSnapshot(id, get) })
+  for (const id of ids) {
+    const { rows: [saved] } = await client.query('SELECT snapshot FROM employer_access WHERE "organizationId"=$1', [id])
+    const snapshot = saved ? { ...saved.snapshot, members: await employerMembers(id, get) } : await employerSnapshot(id, get)
+    batch.push({ id, snapshot })
+  }
   await client.query("BEGIN ISOLATION LEVEL SERIALIZABLE" + (apply === null ? " READ ONLY" : ""))
   try {
     await client.query("SET LOCAL statement_timeout = '10s'")
@@ -30,8 +34,11 @@ export async function syncEmployers(client, get, apply = /** @type {string | nul
       const found = await client.query("SELECT id FROM users WHERE id=ANY($1::text[])", [users])
       if (found.rowCount !== users.length) throw new Error("Missing user")
       memberships += users.length
-      const member = snapshot.members[0]
-      plans.push(verifiedAccess(snapshot, snapshot, member.userId, member.role).plan)
+      const { rows: [grant] } = await client.query('SELECT slug,features,enabled,("expiresAt" IS NULL OR "expiresAt">now()) AS valid FROM employer_subscriptions WHERE "organizationId"=$1', [id])
+      if (previous && !grant) throw new Error("Missing KORE subscription")
+      const effective = grant ? { ...snapshot, slug: grant.enabled && grant.valid ? grant.slug : "inactive",
+        features: grant.enabled && grant.valid ? grant.features : [] } : snapshot
+      plans.push(listingPlan(effective.slug, effective.features))
       if (!isDeepStrictEqual(previous?.snapshot, snapshot)) pending.push({ id, before: previous?.snapshot, snapshot })
     }
     const digest = createHash("sha256").update(JSON.stringify({ batch, pending })).digest("hex")
@@ -40,6 +47,8 @@ export async function syncEmployers(client, get, apply = /** @type {string | nul
       for (const { id, snapshot } of pending) {
         await client.query(`INSERT INTO employer_access ("organizationId",snapshot) VALUES ($1,$2)
           ON CONFLICT ("organizationId") DO UPDATE SET snapshot=excluded.snapshot`, [id, snapshot])
+        await client.query(`INSERT INTO employer_subscriptions ("organizationId", slug, features)
+          VALUES ($1,$2,$3) ON CONFLICT ("organizationId") DO NOTHING`, [id,snapshot.slug,snapshot.features])
         await client.query(`UPDATE identity_sessions SET "organizationId"=NULL WHERE "organizationId"=$1`, [id])
         await client.query('DELETE FROM organization_memberships WHERE "organizationId"=$1', [id])
         for (const { userId, role } of snapshot.members) {

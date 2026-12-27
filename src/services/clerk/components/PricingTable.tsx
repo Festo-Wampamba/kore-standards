@@ -4,11 +4,12 @@ import {
   type CurrentOrganizationListingUsage,
 } from "@/features/jobListings/lib/planfeatureHelpers"
 import { getPublishedListingLimit } from "@/features/jobListings/lib/planLimits"
+import { getLocalPlan } from "@/services/identity/localPlan"
 import { getTrialSession } from "@/services/identity/session"
 import { PricingTable as ClerkPricingTable } from "@clerk/nextjs"
 
 type TrialSession = NonNullable<Awaited<ReturnType<typeof getTrialSession>>>
-type ClerkTrialPlan = NonNullable<TrialSession["plan"]>
+type LocalPlan = NonNullable<Awaited<ReturnType<typeof getLocalPlan>>>
 
 export async function PricingTable() {
   const trial = await getTrialSession()
@@ -17,7 +18,7 @@ export async function PricingTable() {
     const clerkPlan = trial.orgId?.startsWith("org_") && trial.plan
     if (clerkPlan) {
       return (
-        <ClerkTrialPricingTable
+        <LocalPricingTable
           organizationName={trial.orgName}
           role={trial.role}
           plan={clerkPlan}
@@ -35,6 +36,18 @@ export async function PricingTable() {
     )
   }
 
+  const localPlan = await getLocalPlan()
+  if (localPlan) {
+    const usage = await getCurrentOrganizationListingUsage()
+    return (
+      <LocalPricingTable
+        organizationName={localPlan.orgName}
+        plan={localPlan.plan}
+        usage={usage}
+      />
+    )
+  }
+
   return (
     <ClerkPricingTable
       for="organization"
@@ -43,16 +56,38 @@ export async function PricingTable() {
   )
 }
 
-function ClerkTrialPricingTable({
-  organizationName,
-  role,
-  plan,
-  usage,
+function LocalPricingTable({
+  organizationName, plan, usage, role,
 }: {
   organizationName: string | null
-  role: TrialSession["role"]
-  plan: ClerkTrialPlan
+  plan: LocalPlan["plan"]
   usage: CurrentOrganizationListingUsage | null
+  role?: TrialSession["role"]
+}) {
+  return (
+    <div className="grid w-full max-w-2xl gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>KORE employer plan</CardTitle>
+          <CardDescription>
+            KORE sets the listing limits for {organizationName ?? "your organization"}.
+            Manage team membership and permissions in Clerk.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+      <LocalUsagePanel plan={plan} usage={usage} membership={role ? formatMembership(role) : undefined} />
+    </div>
+  )
+}
+
+function LocalUsagePanel({
+  plan,
+  usage,
+  membership,
+}: {
+  plan: LocalPlan["plan"]
+  usage: CurrentOrganizationListingUsage | null
+  membership?: string
 }) {
   const publishedUsage = usage
     ? formatPlanUsage(usage.published, plan.published)
@@ -62,57 +97,35 @@ function ClerkTrialPricingTable({
     : "Unavailable for this session"
 
   return (
-    <div className="grid w-full max-w-2xl gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Clerk employer plan</CardTitle>
-          <CardDescription>
-            {organizationName ?? "Your employer organization"} is synchronized from Clerk.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4 text-sm">
-          <p className="rounded-md border border-primary/30 bg-primary/10 p-3">
-            Membership and billing are managed by Clerk. Plan changes are not available
-            through the Uganda trial.
-          </p>
-          <p className="text-muted-foreground">
-            Your KORE access follows the synchronized Clerk organization membership and
-            permissions.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Current plan and usage</CardTitle>
-          <CardDescription>Usage is limited to the active employer organization.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4 text-sm">
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-md border p-3">
-              <dt className="text-muted-foreground">Plan</dt>
-              <dd className="mt-1 font-medium">{plan.slug}</dd>
-              <p className="mt-1 text-muted-foreground">Limits synchronized from Clerk.</p>
-            </div>
-            <div className="rounded-md border p-3">
-              <dt className="text-muted-foreground">Published vacancies</dt>
-              <dd className="mt-1 font-medium">{publishedUsage}</dd>
-            </div>
-            <div className="rounded-md border p-3">
-              <dt className="text-muted-foreground">Featured vacancies</dt>
-              <dd className="mt-1 font-medium">{featuredUsage}</dd>
-            </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>Current plan and usage</CardTitle>
+        <CardDescription>Usage is limited to the active employer organization.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <dl className="grid gap-4 sm:grid-cols-2">
+          <div className="rounded-md border p-3">
+            <dt className="text-muted-foreground">Plan</dt>
+            <dd className="mt-1 font-medium">{plan.slug}</dd>
+            <p className="mt-1 text-muted-foreground">Limits managed by KORE.</p>
+          </div>
+          <div className="rounded-md border p-3">
+            <dt className="text-muted-foreground">Published vacancies</dt>
+            <dd className="mt-1 font-medium">{publishedUsage}</dd>
+          </div>
+          <div className="rounded-md border p-3">
+            <dt className="text-muted-foreground">Featured vacancies</dt>
+            <dd className="mt-1 font-medium">{featuredUsage}</dd>
+          </div>
+          {membership && (
             <div className="rounded-md border p-3">
               <dt className="text-muted-foreground">Organization membership</dt>
-              <dd className="mt-1 font-medium">{formatMembership(role)}</dd>
-              <p className="mt-1 text-muted-foreground">
-                Permissions match your synchronized Clerk membership.
-              </p>
+              <dd className="mt-1 font-medium">{membership}</dd>
             </div>
-          </dl>
-        </CardContent>
-      </Card>
-    </div>
+          )}
+        </dl>
+      </CardContent>
+    </Card>
   )
 }
 

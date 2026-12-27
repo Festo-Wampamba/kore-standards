@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import test from "node:test"
 import pg from "pg"
-import { employerSnapshot, verifiedAccess } from "../src/services/identity/employers"
+import { employerSnapshot, listingPlan, verifiedMember } from "../src/services/identity/employers"
+import { setSubscription } from "../scripts/identity-subscription.mjs"
 import { syncEmployers } from "../scripts/identity-employers.mjs"
 import { connectionString } from "../scripts/identity-readiness.mjs"
 import { issuer, staging } from "../src/services/identity/policy"
@@ -23,17 +24,17 @@ function reader(plan = enterprise, status = "active", count = 1) {
   }
 }
 
-test("live membership and subscription must match, with no trial or billing privileges", async () => {
+test("live membership must match and plan limits are explicit, with no trial or billing privileges", async () => {
   const paid = await employerSnapshot(id, reader())
   const basic = await employerSnapshot(id, reader(free))
-  assert.deepEqual(verifiedAccess(paid, paid, userId, "owner")?.plan,
+  assert.deepEqual(listingPlan(paid.slug, paid.features),
     { slug: "enterprise", published: 15, featured: "unlimited" })
-  assert.deepEqual(verifiedAccess(basic, basic, userId, "owner")?.plan,
+  assert.deepEqual(listingPlan(basic.slug, basic.features),
     { slug: "free_org", published: 0, featured: 0 })
   assert.deepEqual(paid.members[0].permissions, ["org:job_listings:create"])
-  assert.equal(verifiedAccess(paid, basic, userId, "owner"), null)
-  assert.equal(verifiedAccess(paid, paid, "user_other", "owner"), null)
-  assert.equal(verifiedAccess(paid, paid, userId, "reviewer"), null)
+  assert.equal(verifiedMember(paid.members, [], userId, "owner"), null)
+  assert.equal(verifiedMember(paid.members, paid.members, "user_other", "owner"), null)
+  assert.equal(verifiedMember(paid.members, paid.members, userId, "reviewer"), null)
   await assert.rejects(employerSnapshot(id, reader(enterprise, "past_due")))
   await assert.rejects(employerSnapshot(id, reader(enterprise, "active", 2)))
 })
@@ -77,12 +78,22 @@ test("Uganda employer migration is retryable and requires linked MFA login", {
   assert.equal((await readSession(token))?.plan?.published, 15)
   await assert.rejects(listOrganizationMembers(token))
   get = reader(free)
-  assert.equal((await readSession(token))?.orgId, null)
-  await assert.rejects(switchOrganization(token, id))
-  const downgrade = await syncEmployers(client, get)
-  await syncEmployers(client, get, downgrade.digest)
-  assert.equal((await readSession(token))?.orgId, null)
-  await switchOrganization(token, id)
+  assert.equal((await readSession(token))?.plan?.published, 15)
+  assert.equal((await syncEmployers(client, get)).changes, 0)
+  const change = { organizationId: id, revision: 1, plan: "free_org", expiresAt: null }
+  await setSubscription(client, change)
+  await assert.rejects(setSubscription(client, { ...change, plan: "enterprise" }))
+  await assert.rejects(setSubscription(client, { ...change, revision: 2, plan: "unknown" }))
+  get = reader(enterprise, "past_due")
+  assert.equal((await syncEmployers(client, get)).changes, 0)
+  assert.equal((await readSession(token))?.plan?.published, 0)
+  await setSubscription(client, { ...change, revision: 2, plan: "enterprise" })
+  assert.equal((await readSession(token))?.plan?.featured, "unlimited")
+  await setSubscription(client, { ...change, revision: 3, plan: "suspend" })
+  assert.deepEqual((await readSession(token))?.features, [])
+  await client.query('UPDATE employer_subscriptions SET enabled=true,"expiresAt"=now() WHERE "organizationId"=$1', [id])
+  assert.equal((await readSession(token))?.plan?.slug, "inactive")
+  await client.query('DELETE FROM employer_subscriptions WHERE "organizationId"=$1', [id])
   assert.equal((await readSession(token))?.plan?.published, 0)
   get = reader(free, "active", 0)
   assert.deepEqual(await organizations(userId), [])

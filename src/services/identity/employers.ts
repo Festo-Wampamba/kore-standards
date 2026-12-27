@@ -21,12 +21,10 @@ const subscription = z.object({
   })).length(1),
 })
 
-export async function employerSnapshot(id: string, get: (path: string) => Promise<unknown>) {
+export async function employerMembers(id: string, get: (path: string) => Promise<unknown>) {
   if (!/^org_[a-zA-Z0-9]+$/.test(id)) throw new Error("Invalid organization")
   const base = "organizations/" + id
-  const [directory, billing] = await Promise.all([
-    get(base + "/memberships?limit=100"), get(base + "/billing/subscription"),
-  ])
+  const directory = await get(base + "/memberships?limit=100")
   const { total_count, data } = memberPage.parse(directory)
   const members = data.map(m => ({
     userId: m.public_user_data.user_id,
@@ -35,17 +33,24 @@ export async function employerSnapshot(id: string, get: (path: string) => Promis
   })).sort((a, b) => a.userId.localeCompare(b.userId))
   if (members.length !== total_count || new Set(members.map(m => m.userId)).size !== total_count ||
       !members.some(m => m.role === "owner")) throw new Error("Incomplete membership")
+  return members
+}
+
+export async function employerSnapshot(id: string, get: (path: string) => Promise<unknown>) {
+  const members = await employerMembers(id, get)
+  const billing = await get("organizations/" + id + "/billing/subscription")
   const { plan } = subscription.parse(billing).subscription_items[0]
   return { members, slug: plan.slug, features: plan.features.map(f => f.slug).sort() }
 }
 
 export type EmployerSnapshot = Awaited<ReturnType<typeof employerSnapshot>>
 
-export function verifiedAccess(saved: EmployerSnapshot, live: EmployerSnapshot, userId: string, role: string) {
+export function verifiedMember(saved: EmployerSnapshot["members"], live: EmployerSnapshot["members"], userId: string, role: string) {
   if (!isDeepStrictEqual(saved, live)) return null
-  const member = live.members.find(m => m.userId === userId && m.role === role)
-  if (!member) return null
-  const { features, slug } = live
+  return live.find(m => m.userId === userId && m.role === role) ?? null
+}
+
+export function listingPlan(slug: string, features: string[]) {
   const published = getPublishedListingLimit({
     post1: features.includes("post_1_job_listing"),
     post3: features.includes("post_3_job_listings"),
@@ -56,5 +61,5 @@ export function verifiedAccess(saved: EmployerSnapshot, live: EmployerSnapshot, 
     unlimited: features.includes("unlimited_featured_jobs_listings"),
   }) ?? 0
   const featured = Number.isFinite(limit) ? limit : "unlimited" as const
-  return { plan: { slug, published, featured }, features, permissions: member.permissions }
+  return { slug, published, featured }
 }

@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { and, asc, eq, gt, sql } from "drizzle-orm"
 import { canProvision, linkingEnabled } from "./policy"
-import { employerSnapshot, verifiedAccess } from "./employers"
+import { localGrant } from "./grant"
+import { employerMembers, verifiedMember } from "./employers"
 import { db } from "@/drizzle/db"
 import {
   EmployerAccessTable,
@@ -22,7 +23,7 @@ export type ProvisionInput = {
   name: string
 }
 
-type EmployerAccess = NonNullable<ReturnType<typeof verifiedAccess>>
+type EmployerAccess = Pick<NonNullable<Awaited<ReturnType<typeof localGrant>>>, "features" | "plan"> & { permissions: string[] }
 
 async function migratedAccess(userId: string, orgId: string, role: string) {
   const key = process.env.CLERK_SECRET_KEY
@@ -32,7 +33,7 @@ async function migratedAccess(userId: string, orgId: string, role: string) {
     .where(eq(EmployerAccessTable.organizationId, orgId))
   if (!saved) return null
   try {
-    const live = await employerSnapshot(orgId, async path => {
+    const members = await employerMembers(orgId, async path => {
       const response = await fetch("https://api.clerk.com/v1/" + path, {
         headers: { Authorization: "Bearer " + key }, cache: "no-store",
         redirect: "error", signal: AbortSignal.timeout(5000),
@@ -40,7 +41,10 @@ async function migratedAccess(userId: string, orgId: string, role: string) {
       if (!response.ok) throw invalidSession()
       return response.json()
     })
-    return verifiedAccess(saved.snapshot, live, userId, role)
+    const access = verifiedMember(saved.snapshot.members, members, userId, role)
+    if (!access) return null
+    const grant = await localGrant(orgId)
+    return grant && { plan: grant.plan, features: grant.features, permissions: access.permissions }
   } catch {
     return null
   }

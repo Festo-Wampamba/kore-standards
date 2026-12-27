@@ -61,6 +61,22 @@ KORE owns employer records and switching for ZITADEL sessions, just as it does f
 3. Test voluntary dual-login linking and MFA. A linked user can select only a synchronized membership. Compare vacancy usage and permissions with Clerk. Free plans without posting features get zero vacancies. Enterprise with the 15-post and unlimited featured features keeps both limits. Existing review and verification checks still apply. Membership administration and payment changes require Clerk.
 4. Repeat the preview after Clerk changes. Until resynchronized, a mismatch or Clerk API failure denies the affected organization in ZITADEL sessions. Native trial organizations retain their own limits. The readiness audit still counts Clerk dependencies because independent billing and consent are required before cutover.
 
+## Phase 7.10 — KORE subscription entitlements
+
+Migration 0011 copies the previously reviewed plan slug and all feature slugs into employer_subscriptions once. For new imports, the first employer sync seeds a grant from an active subscription. Subsequent syncs update memberships only. The Phase 7.9 billing comparison now applies at import only. Both Clerk and linked ZITADEL sessions use the same KORE grant on staging. Unmigrated Clerk organizations and native ZITADEL trials keep their previous behavior.
+
+Operators can change a single migrated employer inside the staging web container. Verify the organization ID, the current revision and the approved plan before running this example with the placeholders replaced.
+
+```sh
+node scripts/identity-subscription.mjs <<'JSON'
+{"organizationId":"org_REPLACE","revision":1,"plan":"free_org","expiresAt":null}
+JSON
+```
+
+Choose free_org, enterprise or suspend. Use a future UTC ISO timestamp for a fixed term or null for no expiry. Suspension requires null. A successful write increments the revision. Read back the effective limits with the employer preview and verify the pricing screen. To reverse a change, use the new revision and the previous approved plan and expiry. An absent, expired or suspended grant provides no listing features. Existing vacancies are never automatically removed.
+
+This operator workflow does not charge cards, renew subscriptions or cancel Clerk contracts. Reconcile ongoing billing separately before production. A Clerk payment change no longer alters a migrated staging grant. Disabling ZITADEL leaves KORE grants in effect for Clerk sign-in. Reverting to the Phase 7.9 application would resume Clerk plan enforcement, so compare grants before reverting.
+
 ## Operating limits and rollback
 
 A KORE session lasts up to one hour. KORE stores only a hash of the opaque session token and rechecks local membership on access. Tokens from the provider are discarded after login. Revocation relies on signed events. If delivery fails or is delayed, revoke the affected identity_sessions rows directly. KORE refreshes standalone names and verified emails on sign-in. KORE mirrors active plan features without moving subscriptions or linking accounts in bulk.
