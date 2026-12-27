@@ -45,6 +45,14 @@ export async function finishLogin(search: string, cookie: string) {
   const claims = tokens.claims()
   if (!claims) return null
   const info = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub)
-  const profile = trialProfile({ ...info, iss: claims.iss, sub: claims.sub })
-  return profile && { ...profile, link: flow.link, mfa: hasSecondFactor(claims.amr), state: flow.state }
+  const mfa = hasSecondFactor(claims.amr)
+  // Only look up a special appointment when ordinary login policy declines.
+  const identity = { ...info, iss: claims.iss, sub: claims.sub }
+  let profile = trialProfile(identity)
+  if (!profile && mfa && info.email_verified === true && typeof info.email === "string") {
+    const { reservedAdmin } = await import("@/features/admin/identity")
+    const { userIdFor } = await import("./store")
+    profile = trialProfile(identity, await reservedAdmin(userIdFor(claims.iss, claims.sub), info.email))
+  }
+  return profile && { ...profile, link: flow.link, mfa, state: flow.state }
 }

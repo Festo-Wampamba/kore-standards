@@ -1,3 +1,4 @@
+import { zitadelAdmin } from "@/features/admin/identity"
 import { hasAdminFactors } from "@/features/admin/mfa"
 import { trialEnabled, sessionCookie } from "@/services/identity/policy"
 import { activeAdmin, suspended } from "@/features/admin/access"
@@ -11,7 +12,9 @@ export default clerkMiddleware(async (auth, req) => {
     const token = req.cookies.get(sessionCookie)?.value
     const admin = req.nextUrl.pathname === "/admin" || req.nextUrl.pathname.startsWith("/admin/")
     const blocked = () => new Response(null, { status: 403, headers: { "Cache-Control": "private, no-store" } })
-    if (token && trialEnabled() && await readSession(token, true)) return admin ? blocked() : undefined
+    if (token && trialEnabled() && await readSession(token, true)) {
+      return admin && !await zitadelAdmin(token) ? blocked() : undefined
+    }
     // A Clerk session alone cannot authorize mutations on a trial team.
     if (req.method === "POST" && (req.nextUrl.pathname === "/auth/trial/switch" ||
       req.nextUrl.pathname.startsWith("/auth/trial/invite/"))) {

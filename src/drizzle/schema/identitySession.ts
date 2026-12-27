@@ -6,6 +6,7 @@ import { UserTable } from "./user"
 
 export const IdentitySessionTable = pgTable("identity_sessions", {
   tokenHash: varchar().primaryKey(),
+  mfaSubjectKey: varchar(),
   userId: varchar().notNull().references(() => UserTable.id, { onDelete: "cascade" }),
   organizationId: varchar().references(() => OrganizationTable.id, { onDelete: "cascade" }),
   expiresAt: timestamp({ withTimezone: true }).notNull(),

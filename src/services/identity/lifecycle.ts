@@ -2,7 +2,7 @@ import { and, eq, lte } from "drizzle-orm"
 import { db } from "@/drizzle/db"
 import {
   IdentityLinkRequestTable as pending, IdentityLinkTable as links,
-  IdentitySessionTable as sessions, UserTable as users,
+  IdentitySessionTable as sessions, UserTable as users, ZitadelAdminTable as admins,
 } from "@/drizzle/schema"
 import type { LifecycleEvent } from "./events"
 import { issuer } from "./policy"
@@ -24,6 +24,7 @@ export async function applyLifecycleEvent(event: LifecycleEvent) {
   const removed = event.event_type === "user.removed"
   const through = new Date(event.created_at)
   await db.transaction(async tx => {
+    if (removed) await tx.delete(admins).where(eq(admins.subjectKey, key))
     const [link] = await tx.select().from(links).where(eq(links.subjectKey, key))
     const userId = link?.userId ?? key
     await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update")

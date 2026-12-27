@@ -33,8 +33,8 @@ export function canProvision(subject: string) {
 
 export function trialProfile(claims: {
   iss: string; sub: string; email?: unknown; email_verified?: unknown; name?: unknown
-}) {
-  if (claims.iss !== issuer || !claims.sub || (!canProvision(claims.sub) && !linkingEnabled()) ||
+}, appointed = false) {
+  if (claims.iss !== issuer || !claims.sub || (!appointed && !canProvision(claims.sub) && !linkingEnabled()) ||
       claims.email_verified !== true || typeof claims.email !== "string" ||
       !claims.email.trim() || typeof claims.name !== "string" || !claims.name.trim()) return null
   return { issuer, subject: claims.sub, email: claims.email.trim().toLowerCase(), name: claims.name.trim() }

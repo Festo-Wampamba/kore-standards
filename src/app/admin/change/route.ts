@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const back = staging + "/admin?tab=" + tab + "&"
   try {
     if (tab !== "users" && (typeof data.targetId !== "string" || !/^(org_|zitadel_)[\w-]+$/.test(data.targetId) ||
-        !await independent(data.targetId, id))) return new Response(null, { status: 403 })
+        !await independent(data.targetId, typeof id === "string" ? id : id.userId))) return new Response(null, { status: 403 })
     await changeAdmin(id, data)
   } catch {
     return NextResponse.redirect(back + "error=1", 303)

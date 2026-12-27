@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm"
-import { canProvision, linkingEnabled } from "./policy"
+import { reservedAdmin } from "@/features/admin/identity"
+import { canProvision, issuer, linkingEnabled } from "./policy"
 import { localGrant } from "./grant"
 import { db } from "@/drizzle/db"
 import {
@@ -122,6 +123,10 @@ export async function provision({ issuer, subject, email, name }: ProvisionInput
 
 /** Create a one-hour opaque session, persisting only its SHA-256 digest. */
 export async function createSession(userId: string): Promise<string> {
+  return issueSession(userId, null)
+}
+
+async function issueSession(userId: string, mfaSubjectKey: string | null) {
   const safeUserId = requireText(userId, "user id")
   if (!safeUserId.startsWith("zitadel_")) throw invalidSession()
   const [user] = await db
@@ -134,7 +139,7 @@ export async function createSession(userId: string): Promise<string> {
   const token = randomBytes(32).toString("base64url")
   await db.insert(IdentitySessionTable).values({
     tokenHash: hashToken(token),
-    userId: safeUserId,
+    userId: safeUserId, mfaSubjectKey,
     expiresAt: new Date(Date.now() + SESSION_LIFETIME_MS),
   })
   return token
@@ -145,11 +150,15 @@ export async function loginWithProfile(
   profile: ProvisionInput & { mfa: boolean },
   activeClerkAccount: (id: string, email: string) => Promise<boolean>,
 ) {
+  if (profile.issuer !== issuer) throw invalidSession()
   const subjectKey = userIdFor(profile.issuer, profile.subject)
+  const appointed = await reservedAdmin(subjectKey, profile.email)
+  if (appointed && !profile.mfa) throw invalidSession()
+  const mfaSubjectKey = appointed && profile.mfa ? subjectKey : null
   const [link] = await db.select().from(IdentityLinkTable).where(eq(IdentityLinkTable.subjectKey, subjectKey))
   if (!link) {
-    if (!canProvision(profile.subject)) throw invalidSession()
-    return createSession(await provision(profile))
+    if (!appointed && !canProvision(profile.subject)) throw invalidSession()
+    return issueSession(await provision(profile), mfaSubjectKey)
   }
   if (!linkingEnabled() || !profile.mfa || !await activeClerkAccount(link.userId, profile.email)) {
     throw invalidSession()
@@ -162,7 +171,7 @@ export async function loginWithProfile(
     }
     const token = randomBytes(32).toString("base64url")
     await tx.insert(IdentitySessionTable).values({
-      tokenHash: hashToken(token), userId: user.id, expiresAt: new Date(Date.now() + SESSION_LIFETIME_MS),
+      tokenHash: hashToken(token), userId: user.id, mfaSubjectKey, expiresAt: new Date(Date.now() + SESSION_LIFETIME_MS),
     })
     return token
   })

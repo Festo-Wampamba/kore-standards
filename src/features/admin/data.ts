@@ -9,10 +9,12 @@ import {
   IdentityLinkRequestTable as requests, JobListingTable as jobs,
 } from "@/drizzle/schema"
 import { catalog } from "@/services/identity/subscription.mjs"
+import { protectedAdmin, zitadelAdmin, type AdminPrincipal } from "./identity"
 import { activeAdmin, appointed } from "./access"
 
-export async function readDashboard(actorId: string) {
-  if (!await activeAdmin(actorId)) return null
+export async function readDashboard(principal: AdminPrincipal) {
+  if (typeof principal === "string" ? !await activeAdmin(principal)
+    : await zitadelAdmin(principal.token) !== principal.userId) return null
   const [accounts, teams, history, [published], [applied]] = await Promise.all([
     db.select({ id: users.id, name: users.name, email: users.email,
       suspended: sql<boolean>`${users.suspendedAt} is not null`,
@@ -44,17 +46,18 @@ const input = z.discriminatedUnion("action", [
     expiry: z.union([z.literal(""), z.iso.datetime({ local: true, precision: -1 }).refine(v => !v.endsWith("Z"))]).default("") }),
 ])
 
-export async function changeAdmin(actorId: string, raw: unknown) {
-  if (!appointed(actorId)) throw new Error("Not authorized")
+export async function changeAdmin(principal: AdminPrincipal, raw: unknown) {
+  const actorId = typeof principal === "string" ? principal : principal.userId
+  if (typeof principal === "string" && !appointed(actorId)) throw new Error("Not authorized")
   const data = input.parse(raw)
   const { action, targetId, reason } = data
   return db.transaction(async tx => {
     const [admin] = await tx.select({ id: users.id }).from(users)
       .where(and(eq(users.id, actorId), isNull(users.suspendedAt))).for("update")
-    if (!admin) throw new Error("Inactive administrator")
+    if (!admin || (typeof principal !== "string" && await zitadelAdmin(principal.token, tx) !== actorId)) throw new Error("Inactive administrator")
     let operation: string = action
     if (action === "suspend-user" || action === "restore-user") {
-      if (appointed(targetId)) throw new Error("Protected account")
+      if (appointed(targetId) || await protectedAdmin(targetId, tx)) throw new Error("Protected account")
       const block = action === "suspend-user"
       const [changed] = await tx.update(users).set({ suspendedAt: block ? new Date() : null })
         .where(and(eq(users.id, targetId), block ? isNull(users.suspendedAt) : isNotNull(users.suspendedAt)))

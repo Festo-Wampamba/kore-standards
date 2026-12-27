@@ -1,3 +1,4 @@
+import { zitadelAdmin } from "@/features/admin/identity"
 import { auth, getTrialSession } from "@/services/identity/session"
 import { finishLogin } from "@/services/identity/oidc"
 import { cookieOptions, flowCookie, sessionCookie, staging, linkingEnabled, trialEnabled } from "@/services/identity/policy"
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
     }
     const token = await loginWithProfile(profile, activeClerkAccount)
     response.cookies.set(sessionCookie, token, { ...cookieOptions, maxAge: 3600 })
-    response.headers.set("Location", staging + "/auth/trial/organizations")
+    response.headers.set("Location", staging + (await zitadelAdmin(token) ? "/admin" : "/auth/trial/organizations"))
   } catch (error) {
     // Neither the authorization URL nor a provider's error payload belongs in logs.
     console.warn("Staging OIDC login failed", error instanceof Error ? error.name : "Error")

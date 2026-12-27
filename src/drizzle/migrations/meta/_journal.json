@@ -99,6 +99,13 @@
       "when": 1798335601802,
       "tag": "0013_admin_console",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798338509405,
+      "tag": "0014_zitadel_admin_mfa",
+      "breakpoints": true
     }
   ]
 }
