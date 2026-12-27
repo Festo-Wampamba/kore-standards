@@ -53,7 +53,7 @@ export function SidebarOrganizationButtonClient({
                     openOrganizationProfile()
                     setOpenMobile(false)
                 }}>
-                    <Building2Icon className="mr-1" /> Manage Organization
+                    <Building2Icon className="mr-1" /> Clerk organization profile
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                     <Link href="/employer/user-settings" onClick={() => setOpenMobile(false)}>

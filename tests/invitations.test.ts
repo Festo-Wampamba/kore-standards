@@ -120,8 +120,11 @@ test("organization invitations are one-use, tenant-scoped, and revoke active acc
   await assert.rejects(revokeMembership(ownerBToken, users[1].id), /at least one owner/i)
 
   // A pending link can be revoked by an owner, but only in that owner’s org.
-  await assert.rejects(revokeInvitation(otherOwnerToken, stale.tokenHash), /not authorized/i)
-  await revokeInvitation(ownerBToken, stale.tokenHash)
+  await assert.rejects(revokeInvitation(ownerBToken, stale.tokenHash), /not authorized/i)
+  const pending = await createInvitation(ownerBToken, users[4].email, "reviewer")
+  await assert.rejects(revokeInvitation(otherOwnerToken, pending.tokenHash), /not authorized/i)
+  await revokeInvitation(ownerBToken, pending.tokenHash)
+  await assert.rejects(acceptInvitation(wrongToken, pending.token), /invalid or expired/i)
   await assert.rejects(acceptInvitation(wrongToken, wrongEmail.token), /invalid or expired/i)
   await assert.rejects(acceptInvitation(wrongToken, stale.token), /invalid or expired/i)
 

@@ -13,7 +13,7 @@ import {
 import { sessionCookie } from "@/services/identity/policy"
 
 function date(value: Date): string {
-  return value.toISOString().replace("T", " ").slice(0, 16) + " UTC"
+  return value.toLocaleString("en-UG", { timeZone: "Africa/Kampala", dateStyle: "medium", timeStyle: "short" }) + " EAT"
 }
 
 type Props = {
@@ -27,7 +27,7 @@ export default function Page(props: Props) {
 async function Manage({ searchParams }: Props) {
   const session = await getTrialSession()
   if (!session) redirect("/sign-in")
-  if (!session.orgId || session.orgId.startsWith("org_") || session.role !== "owner") redirect("/auth/trial/organizations?error=1")
+  if (!session.orgId || session.role !== "owner") redirect("/auth/trial/organizations?error=1")
 
   const token = (await cookies()).get(sessionCookie)?.value
   if (!token) redirect("/auth/trial/organizations?error=1")
@@ -41,7 +41,7 @@ async function Manage({ searchParams }: Props) {
     <header className="space-y-2">
       <p className="text-sm text-muted-foreground">KORE Standards · organization settings</p>
       <h1 className="text-3xl font-semibold">Manage {session.orgName}</h1>
-      <p className="text-sm text-muted-foreground">Invite trusted reviewers or owners with a private, one-use link. KORE does not send invitation email.</p>
+      <p className="text-sm text-muted-foreground">Owners manage team access and vacancies. Reviewers rate applicants and update recruitment stages. Share the one-use link privately. It expires after 24 hours.</p>
     </header>
 
     {params.error && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm" role="alert">That change could not be completed. The organization or membership may have changed.</p>}

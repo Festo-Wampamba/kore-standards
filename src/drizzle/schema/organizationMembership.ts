@@ -17,6 +17,7 @@ export const OrganizationMembershipTable = pgTable(
     userId: varchar().notNull().references(() => UserTable.id, { onDelete: "cascade" }),
     organizationId: varchar().notNull().references(() => OrganizationTable.id, { onDelete: "cascade" }),
     role: organizationMembershipRoleEnum().notNull(),
+    importedPermissions: varchar().array(),
     createdAt,
     updatedAt,
   },

@@ -63,7 +63,7 @@ KORE owns employer records and switching for ZITADEL sessions, just as it does f
 
 ## Phase 7.10 — KORE subscription entitlements
 
-Migration 0011 copies the previously reviewed plan slug and all feature slugs into employer_subscriptions once. For new imports, the first employer sync seeds a grant from an active subscription. Subsequent syncs update memberships only. The Phase 7.9 billing comparison now applies at import only. Both Clerk and linked ZITADEL sessions use the same KORE grant on staging. Unmigrated Clerk organizations and native ZITADEL trials keep their previous behavior.
+Migration 0011 copies the previously reviewed plan slug and all feature slugs into employer_subscriptions once. For new imports, the first employer sync seeds a grant from an active subscription. As of Phase 7.11, subsequent imports skip existing teams and grants. The Phase 7.9 billing comparison now applies at import only. Both Clerk and linked ZITADEL sessions use the same KORE grant on staging. Unmigrated Clerk organizations and native ZITADEL trials keep their previous behavior.
 
 Operators can change a single migrated employer inside the staging web container. Verify the organization ID, the current revision and the approved plan before running this example with the placeholders replaced.
 
@@ -76,6 +76,14 @@ JSON
 Choose free_org, enterprise or suspend. Use a future UTC ISO timestamp for a fixed term or null for no expiry. Suspension requires null. A successful write increments the revision. Read back the effective limits with the employer preview and verify the pricing screen. To reverse a change, use the new revision and the previous approved plan and expiry. An absent, expired or suspended grant provides no listing features. Existing vacancies are never automatically removed.
 
 This operator workflow does not charge cards, renew subscriptions or cancel Clerk contracts. Reconcile ongoing billing separately before production. A Clerk payment change no longer alters a migrated staging grant. Disabling ZITADEL leaves KORE grants in effect for Clerk sign-in. Reverting to the Phase 7.9 application would resume Clerk plan enforcement, so compare grants before reverting.
+
+## Phase 7.11 — KORE teams and subscriptions
+
+Migration 0012 preserves the imported permission list as a ceiling on each original role. KORE membership is authoritative for migrated organizations under both sign-in methods. Clerk remains available for login, account linkage and legacy teams. The Phase 7.9 membership refresh procedure applies only at first import. Repeating an import cannot reinstate removed colleagues. Do not roll back to 7.10 without reconciling membership changes first.
+
+- Sign in with ZITADEL, choose a team at /auth/trial/organizations and open Manage members and invitations. Original Clerk users first link their accounts through /auth/trial/security using both sign-ins. Owners share a private one-use link valid for 24 hours. The recipient must sign in with the invited verified address and open the link. Public registration and outgoing email remain closed.
+- Reviewers can rate and move applicants. Owners also manage vacancies and team access. An explicit role change replaces imported restrictions with the selected KORE role. Keep an owner at all times. Demotion or removal cancels the affected owner's invitations. Removal ends active ZITADEL sessions in that team and blocks access through old Clerk organization selections.
+- /employer/pricing shows the active team’s plan and usage. /employer/subscriptions additionally requires an owner whose KORE user ID is listed in KORE_SUBSCRIPTION_ADMIN_IDS (comma-separated, empty by default). Set that in Dokploy only after appointing a trusted subscription operator. Never list a customer simply because they own an employer. Changes check the current team and revision, use Kampala local expiry time and do not process payments. The operator CLI remains available without granting web access.
 
 ## Operating limits and rollback
 

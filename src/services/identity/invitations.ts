@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { and, asc, eq, gt, sql } from "drizzle-orm"
 import { db } from "@/drizzle/db"
 import {
+  EmployerAccessTable,
   IdentitySessionTable,
   OrganizationInvitationTable,
   OrganizationMembershipTable,
@@ -125,11 +126,18 @@ async function session(tx: Transaction, rawToken: unknown, requireOrganization =
   return { tokenHash, userId: row.userId, organizationId: row.organizationId }
 }
 
+async function requireManagedTeam(tx: Transaction, orgId: string) {
+  if (!orgId.startsWith("org_")) return
+  const [managed] = await tx.select({ id: EmployerAccessTable.organizationId }).from(EmployerAccessTable)
+    .where(eq(EmployerAccessTable.organizationId, orgId))
+  if (!managed) throw unauthorized()
+}
+
 /** Recheck the active session and its membership; never trust a submitted org id. */
 async function owner(tx: Transaction, rawToken: unknown) {
   const active = await session(tx, rawToken, true)
   if (!active.organizationId) throw invalidSession()
-  if (active.organizationId.startsWith("org_")) throw unauthorized()
+  await requireManagedTeam(tx, active.organizationId)
   const [membership] = await tx
     .select({ role: OrganizationMembershipTable.role })
     .from(OrganizationMembershipTable)
@@ -294,8 +302,9 @@ export async function acceptInvitation(sessionToken: string, rawInvitationToken:
       .where(eq(OrganizationInvitationTable.tokenHash, tokenHash))
       .for("update")
 
-    if (!invitation || invitation.organizationId.startsWith("org_") || invitation.expiresAt.getTime() <= Date.now()) throw invalidInvitation()
+    if (!invitation || invitation.expiresAt.getTime() <= Date.now()) throw invalidInvitation()
 
+    await requireManagedTeam(tx, invitation.organizationId)
     // The original inviter must still be an owner.  This closes stale links
     // after an owner is demoted or removed before the invite is used.
     const [inviter] = await tx
@@ -359,6 +368,13 @@ export async function acceptInvitation(sessionToken: string, rawInvitationToken:
 }
 
 /** Change a member's role. Only an existing owner in the same tenant may do so. */
+async function cancelOwnerInvitations(tx: Transaction, organizationId: string, inviterId: string) {
+  await tx.delete(OrganizationInvitationTable).where(and(
+    eq(OrganizationInvitationTable.organizationId, organizationId),
+    eq(OrganizationInvitationTable.inviterId, inviterId),
+  ))
+}
+
 export async function updateMembershipRole(
   sessionToken: string,
   targetUserIdInput: string,
@@ -381,9 +397,10 @@ export async function updateMembershipRole(
     if (target.role === "owner" && role === "reviewer" && (await ownerRows(tx, active.organizationId)).length <= 1) {
       throw new Error("An organization must keep at least one owner")
     }
+    if (target.role === "owner") await cancelOwnerInvitations(tx, active.organizationId, targetUserId)
     await tx
       .update(OrganizationMembershipTable)
-      .set({ role })
+      .set({ role, importedPermissions: null })
       .where(and(
         eq(OrganizationMembershipTable.userId, targetUserId),
         eq(OrganizationMembershipTable.organizationId, active.organizationId),
@@ -409,6 +426,7 @@ export async function revokeMembership(sessionToken: string, targetUserIdInput: 
     if (target.role === "owner" && (await ownerRows(tx, active.organizationId)).length <= 1) {
       throw new Error("An organization must keep at least one owner")
     }
+    await cancelOwnerInvitations(tx, active.organizationId, targetUserId)
     await tx
       .delete(OrganizationMembershipTable)
       .where(and(

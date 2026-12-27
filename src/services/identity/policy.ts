@@ -50,3 +50,9 @@ export function trialHas(role: "owner" | "reviewer" | null, check: { permission?
   // The staging trial grants one standard vacancy and no premium features.
   return role === "owner" && check.feature === "post_1_job_listing"
 }
+
+// Imported membership permissions are a ceiling until the owner explicitly changes the role.
+export function teamPermissions(role: "owner" | "reviewer", imported: string[] | null) {
+  const permissions = role === "owner" ? [...review, ...manage] : review
+  return permissions.filter(permission => !imported || imported.includes(permission))
+}

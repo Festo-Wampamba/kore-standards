@@ -2,10 +2,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { and, asc, eq, gt, sql } from "drizzle-orm"
 import { canProvision, linkingEnabled } from "./policy"
 import { localGrant } from "./grant"
-import { employerMembers, verifiedMember } from "./employers"
 import { db } from "@/drizzle/db"
 import {
-  EmployerAccessTable,
   IdentityLinkTable,
   IdentitySessionTable,
   OrganizationMembershipTable,
@@ -23,31 +21,18 @@ export type ProvisionInput = {
   name: string
 }
 
-type EmployerAccess = Pick<NonNullable<Awaited<ReturnType<typeof localGrant>>>, "features" | "plan"> & { permissions: string[] }
+type EmployerAccess = Pick<Extract<Awaited<ReturnType<typeof localGrant>>, { denied: false }>, "features" | "plan" | "permissions">
 
 async function migratedAccess(userId: string, orgId: string, role: string) {
-  const key = process.env.CLERK_SECRET_KEY
-  if (!linkingEnabled() || !key?.startsWith("sk_test_")) return null
-  const [saved] = await db.select({ snapshot: EmployerAccessTable.snapshot }).from(EmployerAccessTable)
-    .innerJoin(IdentityLinkTable, eq(IdentityLinkTable.userId, userId))
-    .where(eq(EmployerAccessTable.organizationId, orgId))
-  if (!saved) return null
-  try {
-    const members = await employerMembers(orgId, async path => {
-      const response = await fetch("https://api.clerk.com/v1/" + path, {
-        headers: { Authorization: "Bearer " + key }, cache: "no-store",
-        redirect: "error", signal: AbortSignal.timeout(5000),
-      })
-      if (!response.ok) throw invalidSession()
-      return response.json()
-    })
-    const access = verifiedMember(saved.snapshot.members, members, userId, role)
-    if (!access) return null
-    const grant = await localGrant(orgId)
-    return grant && { plan: grant.plan, features: grant.features, permissions: access.permissions }
-  } catch {
-    return null
+  if (!userId.startsWith("zitadel_")) {
+    if (!linkingEnabled()) return null
+    const [link] = await db.select({ id: IdentityLinkTable.userId }).from(IdentityLinkTable)
+      .where(eq(IdentityLinkTable.userId, userId))
+    if (!link) return null
   }
+  const grant = await localGrant(orgId, userId)
+  if (!grant || grant.denied || grant.role !== role) return null
+  return { plan: grant.plan, features: grant.features, permissions: grant.permissions }
 }
 
 export type IdentitySession = Partial<EmployerAccess> & {

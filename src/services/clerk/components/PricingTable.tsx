@@ -1,15 +1,19 @@
+import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   getCurrentOrganizationListingUsage,
   type CurrentOrganizationListingUsage,
 } from "@/features/jobListings/lib/planfeatureHelpers"
 import { getPublishedListingLimit } from "@/features/jobListings/lib/planLimits"
+import { getSubscriptionDetails } from "@/services/identity/dashboard"
 import { getLocalPlan } from "@/services/identity/localPlan"
 import { getTrialSession } from "@/services/identity/session"
 import { PricingTable as ClerkPricingTable } from "@clerk/nextjs"
+import Link from "next/link"
 
 type TrialSession = NonNullable<Awaited<ReturnType<typeof getTrialSession>>>
 type LocalPlan = NonNullable<Awaited<ReturnType<typeof getLocalPlan>>>
+type SubscriptionDetails = NonNullable<Awaited<ReturnType<typeof getSubscriptionDetails>>>
 
 export async function PricingTable() {
   const trial = await getTrialSession()
@@ -17,12 +21,15 @@ export async function PricingTable() {
     const usage = await getCurrentOrganizationListingUsage()
     const clerkPlan = trial.orgId?.startsWith("org_") && trial.plan
     if (clerkPlan) {
+      const subscription = await getSubscriptionDetails()
       return (
         <LocalPricingTable
           organizationName={trial.orgName}
           role={trial.role}
           plan={clerkPlan}
           usage={usage}
+          subscription={subscription}
+          showInviteLink
         />
       )
     }
@@ -39,11 +46,13 @@ export async function PricingTable() {
   const localPlan = await getLocalPlan()
   if (localPlan) {
     const usage = await getCurrentOrganizationListingUsage()
+    const subscription = await getSubscriptionDetails()
     return (
       <LocalPricingTable
         organizationName={localPlan.orgName}
         plan={localPlan.plan}
         usage={usage}
+        subscription={subscription}
       />
     )
   }
@@ -57,25 +66,67 @@ export async function PricingTable() {
 }
 
 function LocalPricingTable({
-  organizationName, plan, usage, role,
+  organizationName, plan, usage, role, subscription, showInviteLink,
 }: {
   organizationName: string | null
   plan: LocalPlan["plan"]
   usage: CurrentOrganizationListingUsage | null
   role?: TrialSession["role"]
+  subscription: Awaited<ReturnType<typeof getSubscriptionDetails>>
+  showInviteLink?: boolean
 }) {
+  const membership = subscription?.role ?? role
+  const status = subscription?.status ?? "missing"
+
   return (
     <div className="grid w-full max-w-2xl gap-4">
       <Card>
-        <CardHeader>
-          <CardTitle>KORE employer plan</CardTitle>
+        <CardHeader className="gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle>Subscription dashboard</CardTitle>
+            <SubscriptionStatusBadge status={status} />
+          </div>
           <CardDescription>
             KORE sets the listing limits for {organizationName ?? "your organization"}.
-            Manage team membership and permissions in Clerk.
           </CardDescription>
         </CardHeader>
+        <CardContent className="space-y-4 text-sm">
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-md border p-3">
+              <dt className="text-muted-foreground">Plan</dt>
+              <dd className="mt-1 font-medium">{subscription?.slug ?? plan.slug}</dd>
+            </div>
+            <div className="rounded-md border p-3">
+              <dt className="text-muted-foreground">Role</dt>
+              <dd className="mt-1 font-medium">{formatSubscriptionRole(membership)}</dd>
+            </div>
+            <div className="rounded-md border p-3">
+              <dt className="text-muted-foreground">Revision</dt>
+              <dd className="mt-1 font-medium">{subscription?.revision ?? "—"}</dd>
+            </div>
+            <div className="rounded-md border p-3">
+              <dt className="text-muted-foreground">Term expiry</dt>
+              <dd className="mt-1 font-medium">{formatTermExpiry(subscription?.expiresAt ?? null)}</dd>
+              <p className="mt-1 text-muted-foreground">Africa/Kampala (EAT)</p>
+            </div>
+          </dl>
+          {(showInviteLink && membership === "owner") || subscription?.canManage ? (
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {showInviteLink && membership === "owner" && (
+                <Link className="font-medium text-primary underline-offset-4 hover:underline" href="/auth/trial/invite">
+                  Manage members and invitations
+                </Link>
+              )}
+              {subscription?.canManage && (
+                <Link className="font-medium text-primary underline-offset-4 hover:underline" href="/employer/subscriptions">
+                  Manage subscriptions
+                </Link>
+              )}
+            </div>
+          ) : null}
+        </CardContent>
       </Card>
-      <LocalUsagePanel plan={plan} usage={usage} membership={role ? formatMembership(role) : undefined} />
+      <LocalUsagePanel plan={plan} usage={usage} />
     </div>
   )
 }
@@ -83,17 +134,15 @@ function LocalPricingTable({
 function LocalUsagePanel({
   plan,
   usage,
-  membership,
 }: {
   plan: LocalPlan["plan"]
   usage: CurrentOrganizationListingUsage | null
-  membership?: string
 }) {
   const publishedUsage = usage
-    ? formatPlanUsage(usage.published, plan.published)
+    ? formatSlotUsage(usage.published, usage.publishedLimit)
     : "Unavailable for this session"
   const featuredUsage = usage
-    ? formatPlanUsage(usage.featured, plan.featured)
+    ? formatSlotUsage(usage.featured, usage.featuredLimit)
     : "Unavailable for this session"
 
   return (
@@ -107,7 +156,7 @@ function LocalUsagePanel({
           <div className="rounded-md border p-3">
             <dt className="text-muted-foreground">Plan</dt>
             <dd className="mt-1 font-medium">{plan.slug}</dd>
-            <p className="mt-1 text-muted-foreground">Limits managed by KORE.</p>
+            <p className="mt-1 text-muted-foreground">Limits set by the subscription above.</p>
           </div>
           <div className="rounded-md border p-3">
             <dt className="text-muted-foreground">Published vacancies</dt>
@@ -117,12 +166,6 @@ function LocalUsagePanel({
             <dt className="text-muted-foreground">Featured vacancies</dt>
             <dd className="mt-1 font-medium">{featuredUsage}</dd>
           </div>
-          {membership && (
-            <div className="rounded-md border p-3">
-              <dt className="text-muted-foreground">Organization membership</dt>
-              <dd className="mt-1 font-medium">{membership}</dd>
-            </div>
-          )}
         </dl>
       </CardContent>
     </Card>
@@ -223,13 +266,29 @@ function formatUsage(used: number, limit: number | null) {
   return `${used} / ${limit} used`
 }
 
-function formatPlanUsage(used: number, limit: number | "unlimited") {
-  if (limit === "unlimited") return `${used} used · unlimited`
-  return `${used} / ${limit} used`
+function formatSlotUsage(used: number, limit: number | null) {
+  if (limit === Number.POSITIVE_INFINITY) return `${used} used · unlimited remaining`
+  if (limit == null) return `${used} used · 0 remaining (not included)`
+  return `${used} used · ${Math.max(limit - used, 0)} remaining`
 }
 
-function formatMembership(role: TrialSession["role"]) {
+function formatSubscriptionRole(role: SubscriptionDetails["role"] | TrialSession["role"] | undefined) {
   if (role === "owner") return "Owner"
   if (role === "reviewer") return "Reviewer"
   return "No active role"
+}
+
+function SubscriptionStatusBadge({ status }: { status: SubscriptionDetails["status"] | "missing" }) {
+  const label = status[0].toUpperCase() + status.slice(1)
+  const variant = status === "active" ? "default" : status === "missing" ? "secondary" : "destructive"
+  return <Badge variant={variant}>{label}</Badge>
+}
+
+function formatTermExpiry(expiresAt: Date | null) {
+  if (!expiresAt) return "No expiry"
+  return new Intl.DateTimeFormat("en-UG", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Africa/Kampala",
+  }).format(expiresAt)
 }

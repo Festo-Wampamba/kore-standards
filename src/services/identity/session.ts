@@ -3,7 +3,7 @@ import { cookies } from "next/headers"
 import { connection } from "next/server"
 import { cache } from "react"
 import { sessionCookie, trialEnabled, trialHas } from "./policy"
-import { getLocalPlan } from "./localPlan"
+import { clerkGrant } from "./localPlan"
 import { readSession } from "./store"
 
 export { trialEnabled } from "./policy"
@@ -21,12 +21,13 @@ export const auth = cache(async () => {
   const trial = await getTrialSession()
   if (!trial) {
     const clerk = await clerkAuth()
-    const grant = clerk.orgId && await getLocalPlan()
+    const grant = clerk.orgId && await clerkGrant()
     if (!grant) return clerk
+    if (grant.denied) return { userId: clerk.userId, orgId: null, has: () => false }
     return {
-      ...clerk,
+      userId: clerk.userId, orgId: clerk.orgId,
       has: (check: { permission?: string; feature?: string }) => {
-        if (check.permission) return clerk.has({ permission: check.permission })
+        if (check.permission) return grant.permissions.includes(check.permission)
         return !!check.feature && grant.features.includes(check.feature)
       },
     }

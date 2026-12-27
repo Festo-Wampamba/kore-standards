@@ -44,7 +44,7 @@ async function Security({ searchParams }: Props) {
       : (linked || linkingEnabled()) && <form method="post" action="/auth/trial/link" className="space-y-3 rounded-xl border p-5">
         <h2 className="text-xl font-medium">Your Clerk account</h2>
         <p>{linked ? "Disconnecting ends linked KORE sessions. Your Clerk account and applications stay intact." :
-          "Linking gives the verified ZITADEL account access to your existing KORE profile, CV, applications and synchronized employer organizations with matching permissions. Use the same verified email and two-step verification. Clerk manages employer membership. KORE manages synchronized plan limits."}</p>
+          "Linking gives the verified ZITADEL account access to your existing KORE profile, CV, applications and employer organizations with your current KORE permissions. Use the same verified email and two-step verification. KORE manages migrated teams and plan limits."}</p>
         <Button name="action" value={linked ? "unlink" : "link"}>{linked ? "Disconnect ZITADEL" : "Verify and link ZITADEL"}</Button>
       </form>}
     <Link className="underline" href={trial ? "/auth/trial/organizations" : "/"}>Back to KORE</Link>

@@ -85,6 +85,13 @@
       "when": 1798333586990,
       "tag": "0011_employer_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798334301815,
+      "tag": "0012_local_memberships",
+      "breakpoints": true
     }
   ]
 }

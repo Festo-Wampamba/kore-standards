@@ -215,7 +215,7 @@ async function UpgradePopover({
 }) {
   const trial = await getTrialSession();
   const localPlan = trial ? null : await getLocalPlan();
-  const migratedClerkEmployer = Boolean(
+  const migratedEmployer = Boolean(
     trial?.orgId?.startsWith("org_") && trial.plan,
   ) || localPlan != null;
   return (
@@ -224,12 +224,12 @@ async function UpgradePopover({
         <Button variant="outline">{buttonText}</Button>
       </PopoverTrigger>
       <PopoverContent className="flex flex-col gap-2">
-        {migratedClerkEmployer
-          ? "Your KORE-managed plan has reached its listing limit. Clerk continues to manage organization membership and permissions."
+        {migratedEmployer
+          ? "Your KORE-managed plan has reached its listing limit. Review the subscription dashboard for the current entitlement."
           : trial
             ? "The Uganda pilot allows one published vacancy at a time. Featured listings are unavailable."
             : popoverText}
-        {!migratedClerkEmployer && <Button asChild>
+        {!migratedEmployer && <Button asChild>
           <Link href="/employer/pricing">{trial ? "View pilot usage" : "Upgrade Plan"}</Link>
         </Button>}
       </PopoverContent>

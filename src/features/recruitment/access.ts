@@ -1,3 +1,4 @@
+import { localGrant } from "@/services/identity/grant"
 import { clerkClient } from "@clerk/nextjs/server"
 import { auth, getTrialSession } from "@/services/identity/session"
 import { organizations } from "@/services/identity/store"
@@ -28,6 +29,8 @@ export const independent = cache(async (organizationId: string, userId: string) 
     if (organizationId.startsWith("zitadel_")) {
       return !(await organizations(userId)).some(org => org.id === organizationId)
     }
+    const grant = await localGrant(organizationId, userId)
+    if (grant) return grant.denied
     if (userId.startsWith("zitadel_")) return false
     const client = await clerkClient()
     const memberships = await client.organizations.getOrganizationMembershipList({

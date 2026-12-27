@@ -1,6 +1,6 @@
 import { db } from "@/drizzle/db";
-import { OrganizationTable } from "@/drizzle/schema";
-import { eq } from "drizzle-orm";
+import { EmployerAccessTable, OrganizationTable } from "@/drizzle/schema";
+import { and, eq, notExists } from "drizzle-orm";
 import { revalidateOrganizationCache } from "./cache/organization";
 
 export async function insertOrganization(
@@ -21,7 +21,10 @@ export async function updateOrganization(
 }
 
 export async function deleteOrganization(id: string): Promise<void> {
-  await db.delete(OrganizationTable).where(eq(OrganizationTable.id, id));
+  // Deleting the legacy directory entry must not cascade through a KORE team.
+  await db.delete(OrganizationTable).where(and(eq(OrganizationTable.id, id),
+    notExists(db.select().from(EmployerAccessTable).where(eq(EmployerAccessTable.organizationId, id)))));
+
 
   revalidateOrganizationCache(id);
 }

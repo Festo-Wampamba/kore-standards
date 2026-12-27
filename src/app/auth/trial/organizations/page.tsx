@@ -49,9 +49,9 @@ async function Chooser({ searchParams }: Pick<PageProps<"/auth/trial/organizatio
       <h2 className="text-xl font-medium">Account and organization settings</h2>
       <Link className="text-sm underline underline-offset-4" href="/auth/trial/security">Security and account settings</Link>
       {clerkOrganization && <p className="text-sm text-muted-foreground">
-        Membership and permissions for this synchronized employer organization are managed by Clerk.
+        KORE manages this team. Owners can invite members and change roles.
       </p>}
-      {session.orgId && !clerkOrganization && session.role === "owner" && <p>
+      {session.orgId && session.role === "owner" && <p>
         <Link className="text-sm underline underline-offset-4" href="/auth/trial/invite">Manage members and invitations</Link>
       </p>}
     </section>
