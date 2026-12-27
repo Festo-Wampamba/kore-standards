@@ -1,4 +1,5 @@
 import { trialEnabled, sessionCookie } from "@/services/identity/policy"
+import { activeAdmin, suspended } from "@/features/admin/access"
 import { readSession } from "@/services/identity/store"
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
 
@@ -7,13 +8,21 @@ const isPublicRoute = createRouteMatcher(["/api/identity/events", "/auth/trial/s
 export default clerkMiddleware(async (auth, req) => {
   if (!isPublicRoute(req)) {
     const token = req.cookies.get(sessionCookie)?.value
-    if (token && trialEnabled() && await readSession(token, true)) return
+    const admin = req.nextUrl.pathname === "/admin" || req.nextUrl.pathname.startsWith("/admin/")
+    const blocked = () => new Response(null, { status: 403, headers: { "Cache-Control": "private, no-store" } })
+    if (token && trialEnabled() && await readSession(token, true)) return admin ? blocked() : undefined
     // A Clerk session alone cannot authorize mutations on a trial team.
     if (req.method === "POST" && (req.nextUrl.pathname === "/auth/trial/switch" ||
       req.nextUrl.pathname.startsWith("/auth/trial/invite/"))) {
       return new Response(null, { status: 401 })
     }
-    await auth.protect()
+    const { userId } = await auth.protect()
+    if (admin) return userId && await activeAdmin(userId) ? undefined : blocked()
+    if (userId && await suspended(userId)) {
+      return new Response("KORE access is suspended. Contact the pilot administrator.", {
+        status: 403, headers: { "Cache-Control": "private, no-store" },
+      })
+    }
   }
 })
 

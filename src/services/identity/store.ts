@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { and, asc, eq, gt, sql } from "drizzle-orm"
+import { and, asc, eq, gt, isNull, sql } from "drizzle-orm"
 import { canProvision, linkingEnabled } from "./policy"
 import { localGrant } from "./grant"
 import { db } from "@/drizzle/db"
@@ -127,7 +127,7 @@ export async function createSession(userId: string): Promise<string> {
   const [user] = await db
     .select({ id: UserTable.id })
     .from(UserTable)
-    .where(eq(UserTable.id, safeUserId))
+    .where(and(eq(UserTable.id, safeUserId), isNull(UserTable.suspendedAt)))
     .limit(1)
   if (!user) throw new Error("Unknown user")
 
@@ -157,7 +157,7 @@ export async function loginWithProfile(
   return db.transaction(async tx => {
     const [user] = await tx.select().from(UserTable).where(eq(UserTable.id, link.userId)).for("update")
     const [current] = await tx.select().from(IdentityLinkTable).where(eq(IdentityLinkTable.subjectKey, subjectKey))
-    if (!user || current?.userId !== user.id || user.email.toLowerCase() !== profile.email.toLowerCase()) {
+    if (!user || user.suspendedAt || current?.userId !== user.id || user.email.toLowerCase() !== profile.email.toLowerCase()) {
       throw invalidSession()
     }
     const token = randomBytes(32).toString("base64url")
@@ -193,6 +193,7 @@ export async function readSession(token: string, principalOnly = false): Promise
     .where(and(
       eq(IdentitySessionTable.tokenHash, hashToken(token)),
       gt(IdentitySessionTable.expiresAt, sql`now()`),
+      isNull(UserTable.suspendedAt),
     ))
     .limit(1)
 

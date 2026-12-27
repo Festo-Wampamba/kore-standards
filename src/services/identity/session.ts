@@ -3,6 +3,7 @@ import { cookies } from "next/headers"
 import { connection } from "next/server"
 import { cache } from "react"
 import { sessionCookie, trialEnabled, trialHas } from "./policy"
+import { suspended } from "@/features/admin/access"
 import { clerkGrant } from "./localPlan"
 import { readSession } from "./store"
 
@@ -21,6 +22,7 @@ export const auth = cache(async () => {
   const trial = await getTrialSession()
   if (!trial) {
     const clerk = await clerkAuth()
+    if (clerk.userId && await suspended(clerk.userId)) return { userId: null, orgId: null, has: () => false }
     const grant = clerk.orgId && await clerkGrant()
     if (!grant) return clerk
     if (grant.denied) return { userId: clerk.userId, orgId: null, has: () => false }
