@@ -54,12 +54,23 @@ export function MatchForm({ ready }: { ready: boolean }) {
           <p className="text-muted-foreground text-sm">{result.semantic ? "Ranked by meaning and keywords" : "Model unavailable · using keywords"} · Up to 12 results</p>
         </div>
         {!result.matches.length && <p>No close matches. Try fewer requirements or <Link className="underline" href="/">browse all jobs</Link>.</p>}
-        {result.matches.map(({ job, reasons }) => <Link href={`/job-listings/${job.id}`} key={job.id}
+        {result.matches.map(({ job, reasons, explanation }) => <Link href={`/job-listings/${job.id}`} key={job.id}
           className="block space-y-3 rounded-xl border bg-card p-5 hover:border-primary">
           <div><h3 className="text-lg font-semibold">{job.title}</h3><p className="text-sm">{job.employer}</p></div>
           <div className="flex flex-wrap gap-2"><JobListingBadges jobListing={job} /></div>
-          <p className="text-muted-foreground text-sm">{reasons.join(" · ")}</p>
+          <div className="space-y-1" aria-label="Why this match">
+            <p className="text-sm font-medium">Why this match</p>
+            <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+              {reasons.slice(0, 4).map(reason => <li key={reason}>{reason}</li>)}
+            </ul>
+            {explanation?.matchedTitleTerms.length || explanation?.matchedTerms.length || explanation?.relatedTerms.length
+              ? <p className="text-muted-foreground text-xs">Based on the vacancy wording and the skills or preferences you entered.</p>
+              : null}
+          </div>
         </Link>)}
+        {result.matches.length > 0 && <p className="text-muted-foreground text-xs">
+          These are relevance suggestions for exploring published vacancies, not a hiring decision.
+        </p>}
       </>}
     </section>
   </>

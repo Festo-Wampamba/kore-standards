@@ -7,6 +7,7 @@ import type { ApplicationStage } from "@/drizzle/schema"
 export type ShortlistItem = {
   id: string
   name: string
+  skills: string[]
   stage: ApplicationStage
   rating: number | null
   scheduled: boolean
@@ -40,10 +41,10 @@ export function Shortlist({ items }: { items: ShortlistItem[] }) {
   const visibleItems = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase()
     const matches = items.filter(item => {
-      const matchesName = !normalizedQuery || item.name.toLocaleLowerCase().includes(normalizedQuery)
+      const matchesQuery = [item.name, ...item.skills].some(term => term.toLocaleLowerCase().includes(normalizedQuery))
       const matchesStage = stage === "all"
         || (stage === "scheduled" ? item.scheduled : item.stage === stage)
-      return matchesName && matchesStage
+      return matchesQuery && matchesStage
     })
 
     if (sortOrder === "name") return matches.sort((a,b) => a.name.localeCompare(b.name, "en-UG", { sensitivity: "base" }))
@@ -62,13 +63,13 @@ export function Shortlist({ items }: { items: ShortlistItem[] }) {
 
       <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,13rem)_minmax(10rem,13rem)]" role="group" aria-label="Shortlist filters">
         <div className="space-y-2">
-          <label htmlFor={`${id}-search`} className="text-sm font-medium">Search by name</label>
+          <label htmlFor={`${id}-search`} className="text-sm font-medium">Name or cover letter skill</label>
           <Input
             id={`${id}-search`}
             type="search"
             value={query}
             onChange={event => setQuery(event.target.value)}
-            placeholder="Search candidate names"
+            placeholder="Search names or skills, e.g. Excel"
           />
         </div>
         <div className="space-y-2">

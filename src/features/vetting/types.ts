@@ -1,5 +1,7 @@
 import type { Question } from "./questions"
 
+export const interviewConsent = "kore-consent-v2" as const
+
 export type CandidateAttempt = {
   id: string
   version: number

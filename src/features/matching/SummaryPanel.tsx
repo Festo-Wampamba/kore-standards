@@ -5,11 +5,13 @@ import { useEffect, useTransition } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { skillMentions } from "../vetting/skills"
 import { refreshSummary } from "./summaryActions"
 
 export function SummaryPanel({ summary, state }: { summary: string | null, state: string }) {
   const [busy, start] = useTransition()
   const router = useRouter()
+  const skills = summary ? skillMentions(summary) : []
   useEffect(() => {
     if (state !== "pending" || summary) return
     const timers = [2500, 6000, 12000, 24000].map(ms => setTimeout(() => router.refresh(), ms))
@@ -20,6 +22,12 @@ export function SummaryPanel({ summary, state }: { summary: string | null, state
     {summary ? <>
       <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{summary}</p>
       <p className="text-muted-foreground text-xs">Selected from your PDF for job recommendations. Check that the excerpts reflect your experience.</p>
+      {skills.length > 0 && <div className="space-y-2">
+        <h3 className="text-sm font-medium">Skills mentioned in your summary</h3>
+        <ul className="flex flex-wrap gap-2">{skills.map(skill =>
+          <li key={skill} className="rounded-md bg-muted px-2 py-1 text-sm">{skill}</li>)}</ul>
+        <p className="text-sm text-muted-foreground">Open a vacancy to compare these terms and practise with role-specific examples.</p>
+      </div>}
       <Button asChild variant="outline"><Link href="/ai-search">Find matching jobs</Link></Button>
     </> : <>
       <p role="status" className="text-muted-foreground text-sm">

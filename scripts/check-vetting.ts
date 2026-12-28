@@ -12,21 +12,24 @@ const pilot = z.strictObject({
 })
 
 export function calibrate(input: unknown) {
-  const { cases } = pilot.parse(input)
+  const { cases, roleVersion } = pilot.parse(input)
   const score = (points: number[]) => scoreCard(points.map(points => ({points, evidence:""}))).score
   const gaps = [0,0,0]
   const thresholds = [80,85].map(percent => ({percent, reviewerDisagreements:0,
-    firstBelowDespitePanelAdvance:0, firstAboveOrEqualDespitePanelHold:0}))
+    firstBelowDespitePanelAdvance:0, firstAboveOrEqualDespitePanelHold:0,
+    secondBelowDespitePanelAdvance:0, secondAboveOrEqualDespitePanelHold:0}))
   for (const {first,second,panelAdvance} of cases) {
     first.forEach((value,i) => gaps[i] += Math.abs(value-second[i]))
     const a = score(first), b = score(second)
     for (const row of thresholds) {
       if ((a >= row.percent) !== (b >= row.percent)) row.reviewerDisagreements++
+      if (b < row.percent && panelAdvance) row.secondBelowDespitePanelAdvance++
+      if (b >= row.percent && !panelAdvance) row.secondAboveOrEqualDespitePanelHold++
       if (a < row.percent && panelAdvance) row.firstBelowDespitePanelAdvance++
       if (a >= row.percent && !panelAdvance) row.firstAboveOrEqualDespitePanelHold++
     }
   }
-  return {count:cases.length, meanAbsolutePointGap:gaps.map(n=>n/cases.length), thresholds}
+  return {roleVersion, count:cases.length, panelAdvances:cases.filter(c => c.panelAdvance).length, meanAbsolutePointGap:gaps.map(n=>n/cases.length), thresholds}
 }
 
 if (process.argv[1]?.endsWith("/check-vetting.ts")) {

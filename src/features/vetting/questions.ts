@@ -1,3 +1,4 @@
+import { cleanText, FAIR_EVIDENCE_CONTEXTS, questionFocus } from "./guidance"
 import { cosine, embed } from "../matching/embeddings"
 
 export type Question = {
@@ -20,8 +21,8 @@ type Anchor = {
   order: number
 }
 
-const FALLBACK_MODEL = "deterministic-vetting-v1"
-const EMBEDDING_MODEL = "local-minilm-vetting-v1"
+const FALLBACK_MODEL = "deterministic-vetting-v2"
+const EMBEDDING_MODEL = "local-minilm-vetting-v2"
 
 const GENERIC_WORDS = new Set([
   "about",
@@ -58,13 +59,6 @@ const FOLLOW_UPS = [
   "What constraint or risk did you encounter, and how did you adapt while keeping the work safe and fair?",
   "Who did you need to involve, and how did you communicate the decision or handover?",
 ]
-
-function cleanText(value: string): string {
-  return value
-    .replace(/\s+/g, " ")
-    .replace(/^[\s\-–—•*:,]+|[\s\-–—•:,]+$/g, "")
-    .trim()
-}
 
 function normalise(value: string): string {
   return cleanText(value).toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
@@ -144,7 +138,7 @@ async function semanticallyOrder(job: InterviewJob, anchors: Anchor[]): Promise<
 }
 
 function rubric(anchor: string): string {
-  return `Human scoring evidence for “${anchor}”: 0 = no answer or unsafe/inapplicable response; 1 = vague or mostly theoretical response with no evidence; 2 = plausible partial approach with limited role-relevant evidence; 3 = clear practical steps, sound judgement, and a concrete example or outcome; 4 = specific, role-relevant evidence with a measurable result, thoughtful trade-offs, and safe, fair practice.`
+  return `Human scoring evidence for “${anchor}”: 0 = no answer or unsafe/inapplicable response; 1 = vague or mostly theoretical response with no evidence; 2 = plausible partial approach with limited role-relevant evidence; 3 = clear practical steps, sound judgement, and a concrete example or outcome; 4 = specific, role-relevant evidence with a measurable result, thoughtful trade-offs, and safe, fair practice. Accept relevant examples from ${FAIR_EVIDENCE_CONTEXTS.join(", ")}; do not infer ability from accent, English style, employer prestige, formal job title, district, device, connectivity, disability, gender, or other personal circumstances.`
 }
 
 function buildQuestions(job: InterviewJob, anchors: Anchor[]): Question[] {
@@ -155,17 +149,17 @@ function buildQuestions(job: InterviewJob, anchors: Anchor[]): Question[] {
   return [
     {
       criterion: `Practical ${role} judgement`,
-      prompt: `For the ${role} role, how would you practically handle ${first.text}? Walk through your first steps, tools or methods, and the checks you would make.`,
+      prompt: `For the ${role} role, how would you practically handle ${first.text}? Walk through your first steps, tools or methods, and the checks you would make. You may use an example from work, study, volunteering, community activity, or another relevant setting.`,
       rubric: rubric(first.text),
     },
     {
       criterion: `Evidence of ${role} experience`,
-      prompt: `Tell us about a time you handled ${second.text} or a closely comparable task. What did you personally do, what changed, and what evidence shows the outcome?`,
+      prompt: `Tell us about a time you handled ${second.text} or a closely comparable task. What did you personally do, what changed, and what evidence shows the outcome? A formal job title or employer name is not required.`,
       rubric: rubric(second.text),
     },
     {
       criterion: `Context and collaboration for ${role}`,
-      prompt: `Imagine doing this ${arrangement} ${role} role in ${place}. A constraint affects ${third.text}. How would you adapt, communicate with stakeholders, and protect quality, safety, or fairness?`,
+      prompt: `Imagine doing this ${arrangement} ${role} role in ${place}. A constraint affects ${third.text}. How would you adapt, communicate with stakeholders, and protect quality, safety, or fairness? Consider power, network, transport, language, or resource limits only when they are relevant; do not share personal or sensitive details.`,
       rubric: rubric(third.text),
     },
   ]
@@ -180,6 +174,80 @@ export async function buildInterview(job: InterviewJob): Promise<{ questions: Qu
   }
 }
 
+function redactSensitiveDetails(value: string): string {
+  return value
+    .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, "contact details")
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, "a link")
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, "a contact number")
+    .replace(/\b(?:nin|national id|passport|bank|account|password|pin)\b[^,.!?;\n]*/gi, "sensitive details")
+}
+
+function answerText(answer: string): string {
+  return cleanText(redactSensitiveDetails(answer)).slice(0, 4000)
+}
+
+function matchMetric(answer: string): string | null {
+  const match = answer.match(/\b\d+(?:\.\d+)?\s*(?:%|(?:percent(?:age)?|minutes?|hours?|days?|weeks?|months?|years?|people|patients?|cases?|items?|shillings?|ugx|ush)\b)/i)
+  return match?.[0] ?? null
+}
+
+function matchToolOrMethod(answer: string): string | null {
+  // Only repeat recognised methods, never arbitrary phrases or names from an answer.
+  const match = answer.match(/\b(?:(?:triage|handover|safety|quality|inspection) checklist|checklist|paper register|spreadsheet|Excel|SQL|Power BI|KoboToolbox|DHIS2|QuickBooks|stock card|ledger|reconciliation|field survey|unit tests?|code review)\b/i)
+  return match?.[0] ?? null
+}
+
+function matchConstraint(answer: string): string | null {
+  const match = answer.match(/\b(?:limited|shortage|delay|rural|remote|power|electricity|internet|network|transport|budget|language|safety|privacy|confidential|overload|urgent|risk|constraint)\b/i)
+  return match?.[0] ?? null
+}
+
+function matchStakeholder(answer: string): string | null {
+  const match = answer.match(/\b(?:team|teams|client|customer|patient|patients|community|stakeholder|manager|supervisor|colleague|partner|referral|supplier|leader)\b/i)
+  return match?.[0] ?? null
+}
+
+type AnswerSignals = {
+  metric: string | null
+  method: string | null
+  constraint: string | null
+  stakeholder: string | null
+}
+
+function answerSignals(answer: string): AnswerSignals {
+  const text = answerText(answer)
+  return {
+    metric: matchMetric(text),
+    method: matchToolOrMethod(text),
+    constraint: matchConstraint(text),
+    stakeholder: matchStakeholder(text),
+  }
+}
+
+function adaptiveFollowUp(question: Question, answer: string): string | null {
+  const text = answerText(answer)
+  if (!text) return null
+  const focus = questionFocus(question)
+  const signals = answerSignals(answer)
+
+  if (signals.metric != null && signals.method != null) {
+    return `You mentioned ${signals.method} and ${signals.metric}. What was the starting point, what part did you personally own for ${focus}, and how did you verify that result?`
+  }
+  if (signals.metric != null) {
+    return `You mentioned ${signals.metric}. What was the baseline, what did you personally do for ${focus}, and how was the result checked?`
+  }
+  if (signals.constraint != null) {
+    return `You mentioned a ${signals.constraint} constraint. How did you adapt for the people affected while keeping the ${focus} work safe and fair, and what evidence supports that choice?`
+  }
+  if (signals.method != null) {
+    return `You mentioned ${signals.method}. Which step mattered most for ${focus}, what did you personally decide, and what evidence showed that it worked?`
+  }
+  if (signals.stakeholder != null) {
+    return `You mentioned a ${signals.stakeholder}. What did you communicate, what did you personally own for ${focus}, and what changed after the handover?`
+  }
+  return null
+}
+
 function fallbackFollowUp(question: Question, answer: string): string {
   const text = answer.trim()
   if (!text) return FOLLOW_UPS[0]
@@ -191,10 +259,12 @@ function fallbackFollowUp(question: Question, answer: string): string {
 }
 
 export async function followUp(question: Question, answer: string): Promise<string> {
+  const adaptive = adaptiveFollowUp(question, answer)
   const fallback = fallbackFollowUp(question, answer)
   if (!answer.trim()) return fallback
+  if (adaptive != null) return adaptive
   try {
-    const context = `${question.criterion}. ${question.prompt}\nCandidate answer: ${answer.slice(0, 4000)}`
+    const context = `${question.criterion}. ${question.prompt}\nCandidate answer: ${answerText(answer)}`
     const vectors = await embed([context, ...FOLLOW_UPS])
     if (vectors == null || vectors.length !== FOLLOW_UPS.length + 1) return fallback
     const base = vectors[0]

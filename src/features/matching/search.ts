@@ -52,10 +52,10 @@ export async function findMatches(userId: string, input: z.infer<typeof searchIn
     .slice(0, 80).map(id => byId.get(id)!)
   const similarities = await similarity(query, pool)
   const ranked = similarities ? rankJobs(query, listings, similarities, profile) : baseline
-  const matches = ranked.slice(0, 12).map(({ id, reasons }) => {
+  const matches = ranked.slice(0, 12).map(({ id, reasons, score, explanation }) => {
     const { title, employer, city, district, wage, wageInterval, experienceLevel, type, locationRequirement, isFeatured } = byId.get(id)!
     const job = { id, title, employer, city, district, wage, wageInterval, experienceLevel, type, locationRequirement, isFeatured }
-    return { job, reasons }
+    return { job, reasons, score, explanation }
   })
   return { matches, semantic: !!similarities, profile }
 }

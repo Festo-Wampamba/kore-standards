@@ -1,3 +1,4 @@
+import { RolePreparation } from "@/features/vetting/RolePreparation"
 import { publicVacancy } from "@/features/recruitment/visibility"
 import {
   ResizableHandle,
@@ -165,6 +166,9 @@ async function JobListingDetails({
       </Suspense>
 
 
+      <Suspense fallback={null}>
+        <RolePreparation role={jobListing.title + " " + jobListing.description} jobId={jobListing.id} />
+      </Suspense>
       <MarkdownRenderer source={jobListing.description} />
     </div>
   );

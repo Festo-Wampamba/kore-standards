@@ -56,11 +56,11 @@ test("verification, independent reviewer assignment, introduction and employer i
   assert.equal((await candidates(reviewer, id, "review")).length, 2)
   assert.equal((await submittedFile(reviewer, id, candidateId, "review"))?.toString(), "submitted")
   assert.equal(changeSchema.safeParse({ action: "introduce", candidateId, rating: 4, note }).success, false)
-  const { candidateTransition: act, candidateHistory, reviewerHistory, reviewerTransition: review } =
+  const { candidateTransition: act, candidateHistory, reviewerHistory, preparationSource, reviewerTransition: review } =
     await import("../src/features/vetting/workflow")
   const { reviewInput } = await import("../src/features/vetting/validation")
   const { InterviewTable: interviews } = await import("../src/drizzle/schema")
-  const start = { action:"start", jobId:id, consent:true } as const
+  const start = { action:"start", jobId:id, consent:true, consentVersion:"kore-consent-v2" } as const
   assert.equal(await act(outsider.userId,start),null)
   const draft = await act(candidateId,start)
   assert.ok(draft)
@@ -68,6 +68,7 @@ test("verification, independent reviewer assignment, introduction and employer i
   assert.deepEqual(await reviewerHistory(reviewer,id,candidateId),[])
   const save = { action:"save" as const, jobId:id, attemptId:draft.id, revision:draft.revision,
     answers:["I compared data","I helped the team","I recorded 3 changes"], responses:["","",""] }
+  assert.equal(await preparationSource(reviewer,{...save,candidateId}),null)
   assert.equal(await act(other,save),null)
   assert.equal(await act(candidateId,{...save,action:"submit"}),null)
   const saved = await act(candidateId,save)
@@ -78,9 +79,26 @@ test("verification, independent reviewer assignment, introduction and employer i
   assert.equal(submitted.filter(Boolean).length,1)
   assert.deepEqual(await reviewerHistory({...reviewer,userId:other},id,candidateId),[])
   assert.equal((await reviewerHistory(reviewer,id,candidateId)).length,1)
+  const [written] = await candidateHistory(id,candidateId)
+  const request = {candidateId,jobId:id,attemptId:written.id,revision:written.revision}
+  const consentChange = (version:string) => db.update(interviews)
+    .set({consentVersion:version,updatedAt:new Date(written.revision)}).where(eq(interviews.id,written.id))
+  await consentChange("kore-consent-v1")
+  assert.equal(await preparationSource(reviewer,request),null)
+  await consentChange("kore-consent-v2")
+  assert.ok(await preparationSource(reviewer,request))
   async function conduct(user:string, decision:"advance"|"retry"|"decline") {
     const [attempt] = await candidateHistory(id,user)
     const identity = {candidateId:user, jobId:id, attemptId:attempt.id, revision:attempt.revision}
+    const guide = await preparationSource(reviewer, identity)
+    assert.equal(Boolean(guide), attempt.answers.some(Boolean))
+    if (guide) {
+      assert.deepEqual(Object.keys(guide).sort(), ["answers", "questions", "responses"])
+      assert.equal(await preparationSource({...reviewer,userId:other},identity),null)
+      assert.equal(await preparationSource({...reviewer,orgId:organizationId},identity),null)
+      assert.equal(await preparationSource(employer,identity),null)
+      assert.equal(await preparationSource(reviewer,{...identity,revision:0}),null)
+    }
     const schedule = {...identity,action:"schedule" as const,scheduledAt:new Date(Date.now()+3600000).toISOString(),instructions:note}
     const result = {...identity,action:"review" as const,decision,reason:note,feedback:"Specific feedback for the candidate",
       liveConfirmed:true as const,evidence:[3,3,3].map(points=>({points,evidence:note}))}
@@ -93,6 +111,7 @@ test("verification, independent reviewer assignment, introduction and employer i
     assert.ok(await review(reviewer,schedule))
     const [booked] = await candidateHistory(id,user)
     assert.equal(booked.status,"scheduled")
+    assert.equal(await preparationSource(reviewer,identity),null)
     assert.equal(await review(reviewer,{...result,revision:booked.revision}),false)
     const [elapsed] = await db.update(interviews).set({scheduledAt:new Date(Date.now()-60000)})
       .where(eq(interviews.id,attempt.id)).returning()

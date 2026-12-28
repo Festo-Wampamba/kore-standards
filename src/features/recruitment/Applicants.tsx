@@ -1,3 +1,4 @@
+import { skillMentions } from "../vetting/skills"
 import { ReviewerPanel } from "../vetting/ReviewerPanel"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -47,6 +48,7 @@ export async function Applicants({ id, a, scope }: { id: string, a: Actor, scope
     }
   }
   const items = rows.map(row => {
+    const skills = !review && row.letter ? skillMentions(row.letter) : []
     const events = histories.get(row.userId) ?? []
     const content = <article className="min-w-0 space-y-4 rounded-lg border p-4" key={row.userId}>
       <div className="flex flex-wrap items-center gap-3">
@@ -56,6 +58,11 @@ export async function Applicants({ id, a, scope }: { id: string, a: Actor, scope
         <span className="text-muted-foreground text-sm">Applied {row.date.toLocaleDateString("en-UG", { timeZone: "Africa/Kampala" })}</span>
       </div>
       <p className="break-all text-sm">{row.email}</p>
+      {skills.length > 0 && <div className="space-y-2">
+        <p className="text-sm text-muted-foreground">Mentioned in the cover letter · Verify during interview</p>
+        <ul className="flex flex-wrap gap-2">{skills.map(skill =>
+          <li key={skill}><Badge variant="outline">{skill}</Badge></li>)}</ul>
+      </div>}
       {row.letter && <details><summary className="cursor-pointer">Cover letter</summary>
         <p className="mt-2 whitespace-pre-wrap break-words text-sm">{row.letter}</p></details>}
       {row.resume ? <a className="inline-block text-sm underline" href={`/api/submissions/${id}/${encodeURIComponent(row.userId)}?scope=${scope}`}>Download submitted CV</a>
@@ -72,7 +79,7 @@ export async function Applicants({ id, a, scope }: { id: string, a: Actor, scope
         </ReviewForm>}
       </>}
     </article>
-    return {id:row.userId, name:row.name, rating:row.rating, stage:row.stage, scheduled:events[0]?.kind === "schedule", content}
+    return {id:row.userId, skills, name:row.name, rating:row.rating, stage:row.stage, scheduled:events[0]?.kind === "schedule", content}
   })
   return <div className="space-y-4">
     {(review || !items.length) && <h3 className="font-semibold">{review ? "Awaiting review" : "KORE shortlist"} ({rows.length})</h3>}

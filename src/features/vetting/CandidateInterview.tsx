@@ -4,7 +4,8 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import type { CandidateAttempt } from "./types"
+import { candidateGuidance } from "./guidance"
+import { interviewConsent, type CandidateAttempt } from "./types"
 
 type InterviewAction = "start" | "human" | "save" | "submit" | "reassess"
 
@@ -64,7 +65,7 @@ function successMessage(action: InterviewAction): string {
   switch (action) {
     case "start": return "Your local AI interview is ready. Review each question before answering."
     case "human": return "Your request for a human interview has been recorded. KORE will provide the next instructions."
-    case "save": return "Draft saved. Follow-up questions were refreshed from your nonblank answers."
+    case "save": return "Draft saved. Follow-up questions were refreshed from your answer content."
     case "submit": return "Interview submitted. Your responses will be reviewed by assigned KORE staff."
     case "reassess": return "Reassessment requested. Assigned KORE staff will review the next step."
   }
@@ -116,7 +117,10 @@ export function CandidateInterview({ jobId, attempt, history }: CandidateIntervi
     const body: Record<string, unknown> = { jobId, action }
     if (options.attemptId != null) body.attemptId = options.attemptId
     if (options.revision != null) body.revision = options.revision
-    if (options.requiresConsent) body.consent = true
+    if (options.requiresConsent) {
+      body.consent = true
+      body.consentVersion = interviewConsent
+    }
     if (options.includeDraft) {
       body.answers = fixedValues(answers)
       body.responses = fixedValues(responses)
@@ -222,6 +226,19 @@ export function CandidateInterview({ jobId, attempt, history }: CandidateIntervi
           {notice}
         </div>
       )}
+
+      <section className="rounded-xl border bg-muted/20 p-5" aria-labelledby="interview-guidance-title">
+        <h2 id="interview-guidance-title" className="text-lg font-semibold">How to give useful evidence</h2>
+        <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted-foreground">
+          <li>Use one clear situation, explain what you personally did, and describe what changed or what you learned.</li>
+          <li>Examples from paid or informal work, volunteering, study, community work, or a family enterprise are welcome. A formal job title is not required.</li>
+          <li>Use approximate measures when exact figures are unavailable. Never include names, contact details, identity numbers, health information, or other sensitive details.</li>
+          <li>Reviewers focus on relevant decisions and evidence. Accent, English style, employer prestige, district, device, connectivity, disability, gender, and work history shape are not scored.</li>
+        </ul>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Local AI can tailor a follow-up to what you wrote, but it does not score or decide your application. You can request an accessible human interview at any time.
+        </p>
+      </section>
 
       {currentAttempt == null && (
         <section className="space-y-5 rounded-xl border p-5" aria-labelledby="interview-choice-title">
@@ -348,7 +365,8 @@ function ConsentBlock({
       </label>
       <p id="interview-consent-help" className="mt-2 pl-7 text-sm text-muted-foreground">
         {compact ? "I understand my written draft will be deleted." : "Consent is required before starting an AI or human interview."}{" "}
-        Only assigned KORE reviewers can review the result; local AI asks questions only and does not decide your application.
+        Local software selects questions and can highlight passages from submitted answers for your assigned KORE reviewer.
+        The reviewer decides after a live interview. Employers cannot see your interview answers.
       </p>
     </div>
   )
@@ -402,10 +420,18 @@ function DraftInterview({
           {attempt.questions.map((question, index) => {
             const answerId = `interview-answer-${index}`
             const rubricId = `${answerId}-rubric`
+            const guidanceId = `${answerId}-guidance`
+            const guidance = candidateGuidance(question)
             return (
               <fieldset key={`${question.criterion}-${index}`} className="space-y-3 rounded-lg border p-4">
                 <legend className="px-1 text-base font-medium">{index + 1}. {question.criterion}</legend>
                 <p className="text-sm">{question.prompt}</p>
+                <details className="text-sm text-muted-foreground">
+                  <summary className="cursor-pointer font-medium">How to approach this question</summary>
+                  <ul id={guidanceId} className="mt-2 list-disc space-y-1 pl-5">
+                    {guidance.map(item => <li key={item}>{item}</li>)}
+                  </ul>
+                </details>
                 <details className="text-sm text-muted-foreground">
                   <summary className="cursor-pointer font-medium">What this question looks for</summary>
                   <p id={rubricId} className="mt-2 whitespace-pre-wrap">{question.rubric}</p>
@@ -418,7 +444,7 @@ function DraftInterview({
                   disabled={isBusy}
                   rows={5}
                   maxLength={3_000}
-                  aria-describedby={rubricId}
+                  aria-describedby={`${rubricId} ${guidanceId}`}
                   placeholder="Describe the situation, your actions, and what you learned."
                 />
               </fieldset>
@@ -432,11 +458,11 @@ function DraftInterview({
           <div className="mb-5 space-y-1">
             <h2 id="follow-up-title" className="text-lg font-semibold">Follow-up questions</h2>
             <p className="text-sm text-muted-foreground">
-              Changing a main answer replaces its follow-up and clears that response when you save.
+              These questions use the evidence in your saved answer to ask for one useful detail. They do not score or decide your application. Changing a main answer replaces its follow-up and clears that response when you save.
             </p>
           </div>
           <div className="space-y-5">
-            {attempt.followUps.map((followUp, index) => followUp && answers[index].trim() === attempt.answers[index] ? (
+            {attempt.followUps.map((followUp, index) => followUp && (answers[index] ?? "").trim() === (attempt.answers[index] ?? "") ? (
               <div key={`${followUp}-${index}`} className="space-y-2">
                 <label htmlFor={`interview-response-${index}`} className="block text-sm font-medium">
                   {index + 1}. {followUp}

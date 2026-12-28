@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm"
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { db } from "@/drizzle/db"
 import {
   InterviewTable as attempts, JobListingApplicationTable as apps,
@@ -7,7 +7,7 @@ import {
 import type { Actor } from "@/features/recruitment/access"
 import { buildInterview, followUp } from "./questions"
 import { scoreCard, type CandidateInput, type ReviewInput } from "./validation"
-import type { CandidateAttempt } from "./types"
+import { interviewConsent, type CandidateAttempt } from "./types"
 
 type Attempt = typeof attempts.$inferSelect
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -92,7 +92,7 @@ export async function candidateTransition(userId: string, input: CandidateInput)
     const human = input.action !== "start"
     const [created] = await tx.insert(attempts).values({
       jobListingId: job.id, userId, role, version: (latest?.version ?? 0) + 1,
-      consentAt: new Date(), consentVersion: "kore-consent-v1", rubricVersion: "kore-practical-v1",
+      consentAt: new Date(), consentVersion: input.consentVersion ?? "kore-consent-v1", rubricVersion: "kore-practical-v2",
       status: human ? "human" : "draft", submittedAt: human ? new Date() : null, questions, model,
       answers: ["","",""], followUps: ["","",""], responses: ["","",""],
     }).returning()
@@ -106,6 +106,25 @@ export async function reviewerHistory(a: Actor, jobId: string, userId: string) {
     .innerJoin(jobs, eq(jobs.id, attempts.jobListingId))
     .where(and(byApplication(jobId, userId), eq(jobs.reviewerId, a.userId), isNotNull(attempts.submittedAt)))
     .orderBy(desc(attempts.version))
+}
+
+// Use the current assigned review only. Never send draft or historical answers for analysis.
+export async function preparationSource(a: Actor, input: Pick<ReviewInput, "jobId" | "candidateId" | "attemptId" | "revision">) {
+  if (!a.reviewer || a.userId === input.candidateId) return null
+  const [row] = await db.select({ questions: attempts.questions, answers: attempts.answers,
+    responses: attempts.responses, id: attempts.id, updatedAt: attempts.updatedAt,
+    organizationId: jobs.organizationId, status: attempts.status, consentVersion: attempts.consentVersion }).from(attempts)
+    .innerJoin(jobs, eq(jobs.id, attempts.jobListingId))
+    .innerJoin(orgs, eq(orgs.id, jobs.organizationId))
+    .innerJoin(apps, key(input.jobId, input.candidateId))
+    .where(and(byApplication(input.jobId, input.candidateId), eq(jobs.reviewerId, a.userId),
+      isNotNull(jobs.approvedAt), isNotNull(orgs.verifiedAt), eq(apps.stage, "applied"),
+      isNull(apps.reviewedBy), isNull(apps.introducedAt)))
+    .orderBy(desc(attempts.version)).limit(1)
+  if (!row || row.consentVersion !== interviewConsent || row.id !== input.attemptId || row.organizationId === a.orgId ||
+      row.updatedAt.getTime() !== input.revision || !["submitted", "scheduled"].includes(row.status) ||
+      !row.answers.some(Boolean)) return null
+  return { questions: row.questions, answers: row.answers, responses: row.responses }
 }
 
 export async function reviewerTransition(a: Actor, input: ReviewInput) {

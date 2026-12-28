@@ -19,6 +19,20 @@ export type RankedJob = {
   id: string
   score: number
   reasons: string[]
+  /**
+   * Candidate-facing evidence for the relevance suggestion. This is deliberately
+   * descriptive rather than a hiring assessment and contains no CV text.
+   */
+  explanation?: MatchExplanation
+}
+
+export type MatchExplanation = {
+  matchedTerms: string[]
+  matchedTitleTerms: string[]
+  relatedTerms: string[]
+  matchedLocations: string[]
+  matchedConstraints: string[]
+  semantic: boolean
 }
 
 type WageInterval = NonNullable<MatchJob["wageInterval"]>
@@ -83,6 +97,31 @@ const STOP_WORDS = new Set([
   "year",
   "years",
   "experience",
+])
+
+// CV summaries contain section labels and connective words that are useful for
+// display but not useful as evidence of a job match. Keep this separate from
+// the ordinary search stop words so a user can still search for a word such as
+// "education" when using the free-text search.
+const PROFILE_STOP_WORDS = new Set([
+  "bsc",
+  "certification",
+  "certifications",
+  "company",
+  "companies",
+  "degree",
+  "education",
+  "profile",
+  "professional",
+  "qualification",
+  "qualifications",
+  "responsibilities",
+  "skill",
+  "skills",
+  "summary",
+  "technical",
+  "team",
+  "teams",
 ])
 
 const UGANDA_CITIES = [
@@ -163,6 +202,24 @@ const SALARY_TERMS = new Set([
 ])
 
 const MONEY_PATTERN = /(?:ugx|ush|shs|shillings?)?\s*(\d[\d,.]*)\s*(million|billion|[kmb](?![a-z]))?/gi
+
+// These are intentionally narrow, human-readable equivalence classes. They
+// help a CV that says "JS" surface a vacancy that says "JavaScript" without
+// turning an arbitrary word overlap into a candidate decision. Concept matches
+// are only enabled for CV recommendations or an already semantic-ranked query;
+// the ordinary keyword fallback remains deterministic and conservative.
+const TALENT_ALIASES: Array<{ label: string; aliases: string[] }> = [
+  { label: "software development", aliases: ["software", "developer", "engineer", "engineering", "programmer", "programming", "backend", "frontend", "full stack", "fullstack", "api"] },
+  { label: "JavaScript", aliases: ["javascript", "java script", "js", "node", "node js", "nodejs"] },
+  { label: "TypeScript", aliases: ["typescript", "type script", "ts"] },
+  { label: "databases", aliases: ["database", "databases", "sql", "postgres", "postgresql", "mysql", "mongodb"] },
+  { label: "data and analytics", aliases: ["data", "analytics", "analyst", "reporting", "dashboard", "dashboards"] },
+  { label: "finance and accounting", aliases: ["finance", "financial", "accounting", "accountant", "bookkeeping", "bookkeeper", "ledger", "ledgers"] },
+  { label: "healthcare", aliases: ["healthcare", "clinical", "nursing", "nurse", "midwife", "patient care", "hospital"] },
+  { label: "agriculture", aliases: ["agriculture", "agronomy", "agronomist", "farming", "farmer", "crop", "crops"] },
+  { label: "procurement", aliases: ["procurement", "purchasing", "sourcing", "supplier", "suppliers"] },
+  { label: "customer support", aliases: ["customer support", "customer service", "helpdesk", "help desk", "call centre", "call center"] },
+]
 
 function normalize(value: string): string {
   return value
@@ -290,7 +347,7 @@ function parseSalary(query: string, usedTerms: Set<string>): SalaryConstraint | 
   return { amount, interval, relation }
 }
 
-function parseQuery(query: string): QueryConstraints {
+function parseQuery(query: string, profile = false): QueryConstraints {
   const text = normalize(query)
   const usedTerms = new Set<string>()
   const locations = LOCATION_NAMES.filter(location => {
@@ -305,7 +362,8 @@ function parseQuery(query: string): QueryConstraints {
   if (salary) for (const token of tokenize(text)) if (/^\d+[kmb]?$/.test(token)) usedTerms.add(token)
 
   const queryTokens = [...new Set(tokenize(text))].filter(token => {
-    return !STOP_WORDS.has(token) && !usedTerms.has(token) && token.length > 1
+    return !STOP_WORDS.has(token) && (!profile || !PROFILE_STOP_WORDS.has(token)) &&
+      !usedTerms.has(token) && token.length > 1
   })
 
   return { locations, arrangements, levels, types, salary, queryTokens }
@@ -354,6 +412,21 @@ function matchingTokens(job: MatchJob, queryTokens: string[]): {
   return { all, title: titleMatches }
 }
 
+function matchingTalentAliases(job: MatchJob, query: string): string[] {
+  const queryText = normalize(query)
+  const jobText = normalize([
+    job.title,
+    job.description,
+    job.type,
+    job.experienceLevel,
+    job.locationRequirement,
+  ].filter(Boolean).join(" "))
+  return TALENT_ALIASES
+    .filter(group => group.aliases.some(alias => containsAlias(queryText, alias)) &&
+      group.aliases.some(alias => containsAlias(jobText, alias)))
+    .map(group => group.label)
+}
+
 function clamp(value: number, min = 0, max = 1): number {
   return Math.min(max, Math.max(min, value))
 }
@@ -368,7 +441,10 @@ export function rankJobs(
   similarities?: ReadonlyMap<string, number>,
   profile = false,
 ): RankedJob[] {
-  const constraints = parseQuery(profile ? query.replace(/^(Skills|Experience|Qualifications):/gim, "") : query)
+  const cleanedQuery = profile
+    ? query.replace(/^\s*(?:Skills?|Technical skills?|Work experience|Professional experience|Experience|Education|Qualifications?|Summary|Profile|Projects?)\s*:?\s*$/gim, " ")
+    : query
+  const constraints = parseQuery(cleanedQuery, profile)
   if (constraints.queryTokens.length === 0 && constraints.locations.length === 0 &&
     constraints.arrangements.length === 0 && constraints.levels.length === 0 &&
     constraints.types.length === 0 && constraints.salary == null) {
@@ -381,13 +457,18 @@ export function rankJobs(
   jobs.forEach((job, index) => {
     const reasons: string[] = []
     const matched = matchingTokens(job, constraints.queryTokens)
+    const allowTalentAliases = profile || hasSemantic
+    const relatedTerms = allowTalentAliases ? matchingTalentAliases(job, cleanedQuery) : []
     const keywordScore = constraints.queryTokens.length === 0
       ? 0
       : matched.all.length / constraints.queryTokens.length
     const titleScore = constraints.queryTokens.length === 0
       ? 0
       : matched.title.length / constraints.queryTokens.length
-    const lexicalScore = clamp(keywordScore * 0.7 + titleScore * 0.3)
+    const relatedScore = constraints.queryTokens.length === 0
+      ? 0
+      : Math.min(1, relatedTerms.length / Math.max(1, Math.min(constraints.queryTokens.length, 3)))
+    const lexicalScore = clamp(keywordScore * 0.7 + titleScore * 0.3 + (allowTalentAliases ? relatedScore * 0.12 : 0))
 
     let requestedConstraints = 0
     let matchedConstraints = 0
@@ -451,6 +532,7 @@ export function rankJobs(
 
     if (matched.title.length > 0) reasons.unshift(`Title matches ${matched.title.slice(0, 3).join(", ")}`)
     else if (matched.all.length > 0) reasons.unshift(`Matches keywords ${matched.all.slice(0, 3).join(", ")}`)
+    if (relatedTerms.length > 0) reasons.push(`Related skills: ${relatedTerms.slice(0, 3).join(", ")}`)
     if (semanticScore >= 0.35) reasons.push("Related skills or job description")
 
     if (!profile && (!locationMatch || !arrangementMatch || !levelMatch || !typeMatch || !salaryMatch)) return
@@ -466,10 +548,27 @@ export function rankJobs(
     } else {
       score = lexicalScore * 0.7 + constraintScore * 0.3
     }
-    ranked.push({ id: job.id, score: roundScore(score), reasons, index })
+    const matchedLocations = constraints.locations.filter(location => containsAlias(jobLocation, location))
+    const explanationConstraints = reasons.filter(reason =>
+      (reason.startsWith("Matches ") && !reason.startsWith("Matches keywords")) || reason === "Remote vacancy",
+    )
+    ranked.push({
+      id: job.id,
+      score: roundScore(score),
+      reasons,
+      explanation: {
+        matchedTerms: matched.all.slice(0, 8),
+        matchedTitleTerms: matched.title.slice(0, 8),
+        relatedTerms: relatedTerms.slice(0, 8),
+        matchedLocations,
+        matchedConstraints: explanationConstraints.slice(0, 8),
+        semantic: semanticScore >= 0.35,
+      },
+      index,
+    })
   })
 
   return ranked
     .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map(({ id, score, reasons }) => ({ id, score, reasons }))
+    .map(({ id, score, reasons, explanation }) => ({ id, score, reasons, explanation }))
 }

@@ -12,6 +12,9 @@ test("pilot benchmarks and paired reviewer comparison are descriptive", () => {
     {first:[4,4,2],second:[4,4,1],panelAdvance:false},
   ]}
   const result = calibrate(sample)
+  assert.equal(result.roleVersion, "demo-v1")
+  assert.equal(result.panelAdvances, 1)
+  assert.deepEqual(result.thresholds.map(t=>[t.secondBelowDespitePanelAdvance,t.secondAboveOrEqualDespitePanelHold]),[[0,0],[0,0]])
   assert.deepEqual(result.meanAbsolutePointGap,[0,0,1])
   assert.deepEqual(result.thresholds.map(t=>[t.reviewerDisagreements,t.firstBelowDespitePanelAdvance,t.firstAboveOrEqualDespitePanelHold]),[[1,0,1],[1,1,0]])
   assert.throws(()=>calibrate({...sample,cases:[]}))

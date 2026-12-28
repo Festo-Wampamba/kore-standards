@@ -1,3 +1,5 @@
+import { interviewConsent } from "./types"
+import { EvidenceButton } from "./EvidenceButton"
 import type { Actor } from "../recruitment/access"
 import { reviewerHistory } from "./workflow"
 import { ReviewerControls } from "./ReviewerControls"
@@ -13,6 +15,9 @@ export async function ReviewerPanel({ a, jobId, candidateId, resume }: {
     <p>{row.role.title} · Approved {row.role.approvedAt.slice(0,10)} · {row.rubricVersion}</p>
     <details><summary>Approved role description</summary><p className="whitespace-pre-wrap break-words">{row.role.description}</p></details>
     {!row.answers.some(Boolean) && <p>Human interview requested. Ask these questions live and accommodate the candidate’s preferred format.</p>}
+    {index === 0 && row.consentVersion === interviewConsent && !row.decision && row.answers.some(Boolean) &&
+      <EvidenceButton key={row.id + row.updatedAt.getTime()}
+        identity={{ jobId, candidateId, attemptId:row.id, revision:row.updatedAt.getTime() }} />}
     {row.questions.map((q,i) => <div key={i} className="space-y-2 whitespace-pre-wrap break-words rounded-md border p-3">
       <strong>{i+1}. {q.criterion}</strong>
       <p>{q.prompt}</p>

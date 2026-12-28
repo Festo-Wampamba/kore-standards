@@ -1,11 +1,12 @@
+import { evidenceGuide } from "@/features/vetting/evidence"
 import { sameOrigin } from "@/features/operations/origin"
 import { revalidatePath, revalidateTag } from "next/cache"
 import { eq } from "drizzle-orm"
 import { db } from "@/drizzle/db"
 import { JobListingTable as jobs } from "@/drizzle/schema"
 import { actor, independent } from "@/features/recruitment/access"
-import { candidateInput, reviewInput } from "@/features/vetting/validation"
-import { candidateTransition, reviewerTransition } from "@/features/vetting/workflow"
+import { candidateInput, prepareInput, reviewInput } from "@/features/vetting/validation"
+import { candidateTransition, preparationSource, reviewerTransition } from "@/features/vetting/workflow"
 import { getJobListingApplicationIdTag, getJobListingApplicationJobListingTag } from "@/features/jobListingApplications/db/cache/jobListingApplications"
 
 function reply(body: unknown, status = 200) {
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
   if (Number(request.headers.get("content-length")) > 96000) return reply({ error: "Please shorten your answers." }, 413)
   const data = await request.json().catch(() => null)
   const candidate = candidateInput.safeParse(data)
-  const review = reviewInput.safeParse(data)
+  const review = prepareInput.or(reviewInput).safeParse(data)
   const conflict = () => reply({ error: "This step is unavailable or has changed. Check your saved answers and refresh before trying again." }, 409)
   try {
     if (candidate.success) {
@@ -38,6 +39,10 @@ export async function POST(request: Request) {
     })
     if (job?.reviewerId !== a.userId || !(await independent(job.organizationId, a.userId))) {
       return reply({ error: "Access denied." }, 403)
+    }
+    if (input.action === "prepare") {
+      const source = await preparationSource(a, input)
+      return source ? reply(await evidenceGuide(source)) : conflict()
     }
     if (!await reviewerTransition(a, input)) return conflict()
     revalidateTag(getJobListingApplicationIdTag({jobListingId:input.jobId,userId:input.candidateId}), { expire: 0 })
