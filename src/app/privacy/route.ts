@@ -18,6 +18,7 @@ export async function GET() {
 <h2>Preferences and deletion</h2>
 <p>Manage optional email digests in <a href="/user-settings/notifications">Notifications</a>. When enabled, Resend delivers them. Inngest processes background jobs using record identifiers.</p>
 <p>Optional interview times are shared with the hiring team for that vacancy. Team members can organize introductions into private talent pools. Booking emails are optional. Calendar exports copy appointment details to your chosen calendar. Update or remove those copies if the booking changes.</p>
+<p>Confirmed interviews can include a browser call. KORE does not record calls. Joining shares connection information with the other participant and may use Google STUN or a configured relay. The written exercise works without a call. Connection data and exercise text expire when the room closes and are cleared by scheduled cleanup. The hiring team can retain private scorecards with your application for human review.</p>
 <p>Deleting an application removes its interview and employer history. A superseded CV may remain until maintenance removes unused files. Clerk account deletion is processed through identity synchronization. Backups and copies already downloaded by recruiters may persist separately.</p>
 <h2>Pilot support and retention</h2>
 ${contact.success ? `<p>For questions, corrections or deletion requests, contact <a href="mailto:${escapeHtml(contact.data)}">${escapeHtml(contact.data)}</a>.</p>` : ""}

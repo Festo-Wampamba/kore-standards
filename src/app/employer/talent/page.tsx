@@ -79,7 +79,7 @@ async function Talent() {
         <details className="space-y-3 border-t pt-3">
           <summary className="cursor-pointer text-sm font-medium">{a.stage && p.stage === "interested" ?
             (appointment ? "Manage interview" : "Book interview") : "View hiring timeline"}</summary>
-          <EmployerInterview slots={slots} key={p.events.length} id={p.jobId} candidateId={p.userId} canManage={a.stage}
+          <EmployerInterview viewerId={a.userId} slots={slots} key={p.events.length} id={p.jobId} candidateId={p.userId} canManage={a.stage}
             stage={p.stage} events={p.events} />
         </details>
       </article>,

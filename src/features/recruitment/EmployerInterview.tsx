@@ -1,3 +1,5 @@
+import Link from "next/link"
+import { RoomLink } from "./RoomLink"
 import { CalendarLinks } from "./CalendarLinks"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -101,8 +103,9 @@ export function EmployerInterview({
   candidateId,
   canManage,
   stage,
-  events, slots = [],
+  events, slots = [], viewerId,
 }: {
+  viewerId: string
   slots?: string[]
   id: string
   candidateId: string
@@ -141,6 +144,9 @@ export function EmployerInterview({
     </div>
 
     {scheduledAt && <CalendarLinks jobId={id} candidateId={candidateId} scheduledAt={scheduledAt} />}
+    {scheduledAt && canManage && events[0]?.kind === "candidate_confirmed" && events[1]?.actorId === viewerId &&
+      scheduledAt.getTime()+1800000 > new Date().getTime() && <RoomLink jobId={id} candidateId={candidateId} version={version}/>}
+    <Link className="block text-sm underline" href={"/employer/comparison?jobId="+id}>Scorecards and candidate comparison</Link>
     <ol className="relative space-y-4 border-s pl-5" aria-label="Hiring event timeline">
       {events.length === 0 && <li className="text-sm text-muted-foreground">No interview or hiring events recorded yet.</li>}
       {events.map((event, index) => (

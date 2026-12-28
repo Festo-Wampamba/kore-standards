@@ -54,6 +54,7 @@ export async function recruitmentAction(id: string, data: FormData) {
       revalidatePath("/applications")
       revalidatePath("/applications/" + id)
       revalidatePath("/employer/talent")
+      revalidatePath("/employer/comparison")
     }
   }
   if (!ok) return unavailable

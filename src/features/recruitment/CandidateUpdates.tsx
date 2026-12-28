@@ -1,3 +1,4 @@
+import { RoomLink } from "./RoomLink"
 import { Availability, futureSlots } from "./Planning"
 import { candidatePlan } from "./plans"
 import { CalendarLinks } from "./CalendarLinks"
@@ -35,6 +36,8 @@ export async function CandidateUpdates({ userId, jobId, employer, active }: {
     <h2 className="text-lg font-semibold">Updates from {employer}</h2>
     {active && <Availability id={jobId} slots={futureSlots(plan?.slots ?? null)} mail={plan?.mail ?? false} />}
     {active && latest?.scheduledAt && <CalendarLinks jobId={jobId} candidateId={userId} scheduledAt={latest.scheduledAt} />}
+    {active && latest?.kind === "candidate_confirmed" && latest.scheduledAt && latest.scheduledAt.getTime()+1800000 > new Date().getTime() &&
+      <RoomLink jobId={jobId} candidateId={userId} version={latest.version}/>}
     {latest ? <ul>{entry(latest)}</ul> : <p>KORE introduced you to this employer. Check here for interview details and feedback.</p>}
     {latest?.kind === "schedule" && latest.scheduledAt && latest.scheduledAt.getTime() > new Date().getTime() &&
       <BookingResponse jobId={jobId} candidateId={userId} version={latest.version} scheduledAt={latest.scheduledAt} />}

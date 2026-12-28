@@ -13,3 +13,5 @@ export * from "./schema/identityPilot"
 export * from "./schema/employerAccess"
 export * from "./schema/adminEvent"
 export * from "./schema/zitadelAdmin"
+
+export * from "./schema/interviewRoom"

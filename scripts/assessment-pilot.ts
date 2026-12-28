@@ -1,3 +1,6 @@
+import { loadComparison, saveCard } from "@/features/recruitment/panel/data"
+import { PanelCardTable } from "@/drizzle/schema"
+import { accessRoom, purgeExpiredRooms, roomCommand } from "@/features/recruitment/room"
 import { interviewCalendarBooking, buildInterviewCalendar } from "@/features/recruitment/calendar"
 import { planSchema } from "@/features/recruitment/plan-input"
 import { updatePlan, candidatePlan } from "@/features/recruitment/plans"
@@ -134,8 +137,8 @@ async function simulate() {
     message:"Meet the synthetic interview panel in Entebbe.", scheduledAt:new Date(Date.now()+86400000) } as const
   const candidate = { ...verifier, userId:writtenId, verifier:false }
   await db.insert(UserTable).values({id:employer.userId,name:"Synthetic recruiter",email:"recruiter@example.org",imageUrl:""})
-  const offer = planSchema.parse({action:"availability",first:"2099-06-01T10:00",second:"",third:"",mail:"yes"})
-  assert.ok(await updatePlan(candidate,jobId,offer))
+  const availabilityOffer = planSchema.parse({action:"availability",first:"2099-06-01T10:00",second:"",third:"",mail:"yes"})
+  assert.ok(await updatePlan(candidate,jobId,availabilityOffer))
   assert.equal(await updatePlan(candidate,jobId,{action:"availability",first:"2099-06-01T10:00",second:"2099-06-01T10:15",third:""}),false)
   const save = {action:"save_pool",candidateId:writtenId,pool:"Wakiso finance"} as const
   assert.equal(await updatePlan({...employer,orgId:randomUUID()},jobId,save),false)
@@ -175,12 +178,41 @@ async function simulate() {
   assert.match(buildInterviewCalendar(booking),/BEGIN:VEVENT/)
   assert.deepEqual(await interviewCalendarBooking(employer,jobId,writtenId),booking)
   assert.equal(await interviewCalendarBooking({...employer,orgId:randomUUID()},jobId,writtenId),null)
+  const room = {jobId,candidateId:writtenId,version:4}
+  const start = booking.scheduledAt
+  const end = new Date(start.getTime()+1800000)
+  assert.equal((await accessRoom(candidate,room))?.open,false)
+  const prompt = {action:"prompt",text:"Reconcile the UGX receipts.",revision:0} as const
+  assert.equal(await accessRoom(employer,room,prompt),null)
+  assert.equal(await accessRoom({...employer,userId:randomUUID()},room,undefined,start),null)
+  assert.equal(await accessRoom({...employer,orgId:randomUUID()},room,undefined,start),null)
+  assert.equal(await accessRoom(candidate,{...room,version:2},undefined,start),null)
+  assert.equal(await accessRoom(candidate,room,prompt,start),null)
+  assert.equal(roomCommand.safeParse({...prompt,role:"employer"}).success,false)
+  const offer = {action:"offer",sdp:"v=0\r\nsynthetic"} as const
+  assert.equal(await accessRoom(candidate,room,offer,start),null)
+  assert.ok(await accessRoom(employer,room,offer,start))
+  assert.equal((await accessRoom(candidate,room,undefined,start))?.offer,offer.sdp)
+  assert.ok(await accessRoom(candidate,room,{action:"answer",sdp:offer.sdp},start))
+  assert.ok(await accessRoom(employer,room,prompt,start))
+  const answer = {action:"response",text:"UGX 450,000 reconciled.",revision:1} as const
+  const attempts = await Promise.all([1,2].map(()=>accessRoom(candidate,room,answer,start)))
+  assert.equal(attempts.filter(Boolean).length,1)
+  assert.equal((await accessRoom(employer,room,undefined,start))?.response,answer.text)
+  assert.equal(await accessRoom(employer,room,{...prompt,revision:2},start),null)
+  assert.equal((await accessRoom(candidate,room,{action:"leave"},start))?.offer,null)
+  assert.equal(await accessRoom(employer,room,undefined,end),null)
+  assert.equal(await purgeExpiredRooms(end),1)
+  assert.ok(await accessRoom(employer,room,offer,start))
+  console.log("Room boundaries, assessment concurrency, signalling and expiry passed")
   assert.deepEqual(await dispatch(true,7200000),{sent:1,failed:0})
   assert.deepEqual(await dispatch(true,7200000),{sent:0,failed:0})
   assert.ok(await changeCandidate(employer,jobId,{action:"cancel",version:4,candidateId:writtenId,message:"Interview cancelled for rehearsal."}))
   assert.deepEqual(await dispatch(),{sent:1,failed:0})
   assert.deepEqual(await dispatch(true,7200000),{sent:0,failed:0})
   assert.equal(await interviewCalendarBooking(candidate,jobId,writtenId),null)
+  assert.equal(await accessRoom(candidate,room,undefined,start),null)
+  assert.equal(await purgeExpiredRooms(end),0)
   assert.deepEqual([...inbox.values()],["KORE interview booking updated","KORE interview time change requested",
     "KORE interview booking updated","KORE interview confirmed","KORE interview reminder","KORE interview cancelled"])
   console.log("Availability, pool isolation and six private test notifications passed")
@@ -189,6 +221,34 @@ async function simulate() {
   assert.deepEqual(list.map(c => c.userId), [writtenId])
   assert.ok(["answers", "responses", "reason", "feedback", "evidence"].every(k => !(k in list[0])))
   console.log("Employer visibility confirmed. One introduction, one private reassessment.")
+  const colleague = {...employer,userId:randomUUID(),stage:false}
+  await db.insert(UserTable).values({id:colleague.userId,name:"Second panelist",email:"panel@example.org",imageUrl:""})
+  const card = {jobListingId:jobId,userId:writtenId,technical:4,communication:3,problemSolving:5,
+    evidence:"Matched all receipts and explained how to account for a duplicate.",recommendation:"advance"} as const
+  assert.equal(await saveCard(employer,card),false)
+  const live = new Date(Date.now()+3000)
+  assert.ok(await changeCandidate(employer,jobId,{...invitation,scheduledAt:live,version:5}))
+  assert.ok(await candidateBookingResponse(candidate,jobId,{action:"confirm",version:6,candidateId:writtenId,message:"I confirm this appointment."}))
+  await wait(Math.max(0,live.getTime()-Date.now()+50))
+  assert.ok(await changeCandidate(employer,jobId,{action:"interviewed",version:7,candidateId:writtenId,confirmed:"yes",message:"Thank you for completing the interview."}))
+  assert.equal(await saveCard({...employer,orgId:randomUUID()},card),false)
+  assert.equal(await saveCard({...employer,userId:writtenId},card),false)
+  assert.ok(await saveCard(employer,card))
+  assert.ok(await saveCard(colleague,{...card,technical:3,recommendation:"discuss"}))
+  const cards = await db.select().from(PanelCardTable)
+  assert.equal(cards.length,2)
+  const comparison = await loadComparison(employer,jobId)
+  assert.equal(comparison?.jobListingId,jobId)
+  assert.equal(comparison?.candidates.length,1)
+  assert.equal(comparison?.candidates[0].cards.length,2)
+  assert.equal(await loadComparison({...employer,orgId:randomUUID()},jobId),null)
+  assert.equal(await loadComparison(candidate,jobId),null)
+  assert.equal((await shortlist())[0].stage,"interviewed")
+  assert.ok(!JSON.stringify(await candidateUpdates(writtenId,jobId)).includes(card.evidence))
+  assert.ok(await changeCandidate(employer,jobId,{action:"hired",version:8,candidateId:writtenId,confirmed:"yes",message:"We would like to offer you the position."}))
+  assert.equal(await saveCard(employer,card),false)
+  assert.equal((await shortlist())[0].stage,"hired")
+  console.log("Independent panel evidence, privacy and human hiring decision passed")
 }
 
 simulate().finally(() => db.$client.end()).catch(error => {

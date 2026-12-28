@@ -160,3 +160,33 @@ pool controls. KORE rechecks their permission before sending. Only the latest
 state is delivered. Changes older than 24 hours are skipped. Reminders apply
 within 24 hours of an active booking. The rehearsal uses an in-memory inbox
 and checks access, rescheduling, cancellation and duplicate suppression.
+
+## Phase 8.5 — Live interviews and panel review
+
+1. Schedule a Kampala-time interview in Talent discovery. Once the candidate
+   confirms in My applications, both the candidate and the scheduling recruiter
+   can open the interview room from their respective timelines. Other panel
+   members use Compare candidates. A forwarded link grants no access.
+2. The room opens five minutes early and closes at the end of the 30-minute
+   booking. Use the written exercise on its own or choose Join video call.
+   The recruiter shares one fictional task. The candidate can revise their
+   answer. Check the latest version before changing it. KORE does not record
+   media. Closing or replacing the appointment deletes its room. The existing
+   five-minute interview notification job also removes expired rooms even
+   when outbound mail is off.
+3. For restricted networks, set KORE_TURN_URL and KORE_TURN_SECRET in the web
+   service to match an operator-managed TURN REST relay with temporary
+   credentials. Keep the shared secret server-side. KORE_STUN_URL defaults to
+   Google's STUN service. Without TURN, direct connections can fail behind
+   restrictive NATs. Rehearse from two different networks before enrollment.
+4. In Compare candidates, choose a verified employer's approved vacancy.
+   Reviewers with rating permission can save their own evidence and three
+   scores from 0 to 5 after the appointment begins. Compare the reasoning
+   behind differences. Scores never change the hiring stage automatically.
+   The recruiter marks the interview complete in its timeline, then confirms
+   the final outcome with separate candidate-visible feedback. Finalized
+   applications cannot receive further scorecard edits.
+
+The isolated assessment rehearsal exercises room scope and expiry, concurrent
+answers, cancellation, two independent reviewers, evidence privacy and the
+human hiring decision. It uses synthetic records and sends no messages.

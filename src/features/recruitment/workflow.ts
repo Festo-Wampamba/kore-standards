@@ -4,7 +4,7 @@ import { db } from "@/drizzle/db"
 import {
   JobListingTable as jobs, JobListingApplicationTable as applications,
   UserTable as users, OrganizationTable as orgs, ResumeFileTable as files,
-  InterviewPlanTable as plans, HiringEventTable as events, type HiringEvent,
+  InterviewRoomTable as rooms, InterviewPlanTable as plans, HiringEventTable as events, type HiringEvent,
 } from "@/drizzle/schema"
 import type { Actor } from "./access"
 import { z } from "zod"
@@ -219,6 +219,7 @@ export async function changeCandidate(a: Actor, id: string, change: Extract<Chan
       jobListingId: id, userId: change.candidateId, version: change.version + 1,
       actorId: a.userId, kind, scheduledAt, message: change.message,
     })
+    await tx.delete(rooms).where(and(eq(rooms.jobListingId,id),eq(rooms.userId,change.candidateId)))
     if (kind !== "schedule" && kind !== "cancel") {
       await tx.update(applications).set({ stage: kind, stageChangedBy: a.userId }).where(key)
     }
