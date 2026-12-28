@@ -36,7 +36,7 @@ async function Interview({ params }: Props) {
       <h1 className="text-2xl font-semibold">{row.job.title}</h1>
       <div className="flex flex-wrap gap-2"><JobListingBadges jobListing={row.job} /></div>
     </header>
-    {row.introduced && <CandidateUpdates userId={userId} jobId={jobId} employer={row.employer} />}
+    {row.introduced && <CandidateUpdates active={row.stage === "interested"} userId={userId} jobId={jobId} employer={row.employer} />}
     {row.introduced && !attempt ? null : !row.verified || !row.job.approvedAt || (!attempt && (row.introduced || row.stage !== "applied"))
       ? <p>There is no open KORE interview for this application.</p>
       : <CandidateInterview jobId={jobId} attempt={attempt ?? null} history={history} />}

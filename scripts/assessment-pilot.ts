@@ -1,3 +1,7 @@
+import { interviewCalendarBooking, buildInterviewCalendar } from "@/features/recruitment/calendar"
+import { planSchema } from "@/features/recruitment/plan-input"
+import { updatePlan, candidatePlan } from "@/features/recruitment/plans"
+import { deliverInterviews } from "@/features/recruitment/notifications"
 import { discoverTalent } from "@/features/recruitment/discovery"
 import { changeCandidate, candidateBookingResponse, candidateUpdates } from "@/features/recruitment/workflow"
 // Run only via assessment-pilot.sh against its disposable, network-isolated Postgres.
@@ -128,15 +132,58 @@ async function simulate() {
   assert.ok(!("answers" in profile || "evidence" in profile || "reviewNote" in profile))
   const invitation = { action:"schedule", version:0, candidateId:writtenId,
     message:"Meet the synthetic interview panel in Entebbe.", scheduledAt:new Date(Date.now()+86400000) } as const
-  assert.ok(await changeCandidate(employer,jobId,invitation))
   const candidate = { ...verifier, userId:writtenId, verifier:false }
+  await db.insert(UserTable).values({id:employer.userId,name:"Synthetic recruiter",email:"recruiter@example.org",imageUrl:""})
+  const offer = planSchema.parse({action:"availability",first:"2099-06-01T10:00",second:"",third:"",mail:"yes"})
+  assert.ok(await updatePlan(candidate,jobId,offer))
+  assert.equal(await updatePlan(candidate,jobId,{action:"availability",first:"2099-06-01T10:00",second:"2099-06-01T10:15",third:""}),false)
+  const save = {action:"save_pool",candidateId:writtenId,pool:"Wakiso finance"} as const
+  assert.equal(await updatePlan({...employer,orgId:randomUUID()},jobId,save),false)
+  assert.equal(await updatePlan(candidate,jobId,save),false)
+  assert.ok(await updatePlan(employer,jobId,save))
+  assert.ok(await updatePlan(employer,jobId,{action:"subscribe",candidateId:writtenId}))
+  assert.deepEqual(await candidatePlan(jobId,writtenId),{slots:["2099-06-01T10:00"],mail:true})
+  assert.deepEqual((await discoverTalent(employer))[0].pools,["Wakiso finance"])
+  assert.ok(await updatePlan(employer,jobId,{...save,action:"remove_pool"}))
+  assert.deepEqual((await discoverTalent(employer))[0].pools,[])
+  const inbox = new Map<string,string>()
+  const dispatch = async (allowed=true, offset=0) => deliverInterviews(new Date(Date.now()+offset),"https://example.org",{
+    async send(email) {
+      assert.doesNotMatch(email.text,/synthetic interview panel|one hour later/)
+      assert.ok(!inbox.has(email.idempotencyKey))
+      inbox.set(email.idempotencyKey,email.subject)
+      return true
+    }
+  },async () => allowed)
+  assert.ok(await changeCandidate(employer,jobId,invitation))
+  assert.deepEqual(await dispatch(),{sent:1,failed:0})
+  assert.deepEqual(await dispatch(),{sent:0,failed:0})
   assert.ok(await candidateBookingResponse(candidate,jobId,{action:"request_change",version:1,candidateId:writtenId,
     message:"Could we meet one hour later?"}))
+  assert.deepEqual(await dispatch(false),{sent:0,failed:0})
+  assert.deepEqual(await dispatch(),{sent:1,failed:0})
   assert.ok(await changeCandidate(employer,jobId,{...invitation,version:2,scheduledAt:new Date(invitation.scheduledAt.getTime()+3600000)}))
+  assert.deepEqual(await dispatch(),{sent:1,failed:0})
   assert.ok(await candidateBookingResponse(candidate,jobId,{action:"confirm",version:3,candidateId:writtenId,
     message:"I confirm this new time."}))
   assert.equal((await candidateUpdates(writtenId,jobId))[0].kind,"candidate_confirmed")
   assert.equal((await discoverTalent(employer))[0].events[0].kind,"candidate_confirmed")
+  assert.deepEqual(await dispatch(),{sent:1,failed:0})
+  const booking = await interviewCalendarBooking(candidate,jobId,writtenId)
+  assert.ok(booking)
+  assert.equal(booking.scheduledAt.getTime(),invitation.scheduledAt.getTime()+3600000)
+  assert.match(buildInterviewCalendar(booking),/BEGIN:VEVENT/)
+  assert.deepEqual(await interviewCalendarBooking(employer,jobId,writtenId),booking)
+  assert.equal(await interviewCalendarBooking({...employer,orgId:randomUUID()},jobId,writtenId),null)
+  assert.deepEqual(await dispatch(true,7200000),{sent:1,failed:0})
+  assert.deepEqual(await dispatch(true,7200000),{sent:0,failed:0})
+  assert.ok(await changeCandidate(employer,jobId,{action:"cancel",version:4,candidateId:writtenId,message:"Interview cancelled for rehearsal."}))
+  assert.deepEqual(await dispatch(),{sent:1,failed:0})
+  assert.deepEqual(await dispatch(true,7200000),{sent:0,failed:0})
+  assert.equal(await interviewCalendarBooking(candidate,jobId,writtenId),null)
+  assert.deepEqual([...inbox.values()],["KORE interview booking updated","KORE interview time change requested",
+    "KORE interview booking updated","KORE interview confirmed","KORE interview reminder","KORE interview cancelled"])
+  console.log("Availability, pool isolation and six private test notifications passed")
   console.log("Verified introduction, recommendation, time change and confirmation passed")
   const list = await shortlist()
   assert.deepEqual(list.map(c => c.userId), [writtenId])

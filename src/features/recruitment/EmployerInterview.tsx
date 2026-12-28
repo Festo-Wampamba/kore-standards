@@ -1,3 +1,4 @@
+import { CalendarLinks } from "./CalendarLinks"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import type { ApplicationStage, HiringEvent } from "@/drizzle/schema"
@@ -100,8 +101,9 @@ export function EmployerInterview({
   candidateId,
   canManage,
   stage,
-  events,
+  events, slots = [],
 }: {
+  slots?: string[]
   id: string
   candidateId: string
   canManage: boolean
@@ -138,6 +140,7 @@ export function EmployerInterview({
       )}
     </div>
 
+    {scheduledAt && <CalendarLinks jobId={id} candidateId={candidateId} scheduledAt={scheduledAt} />}
     <ol className="relative space-y-4 border-s pl-5" aria-label="Hiring event timeline">
       {events.length === 0 && <li className="text-sm text-muted-foreground">No interview or hiring events recorded yet.</li>}
       {events.map((event, index) => (
@@ -165,12 +168,13 @@ export function EmployerInterview({
             <ActionForm id={id} candidateId={candidateId} version={version} action="schedule">
               <label className="grid w-full min-w-0 gap-1 text-sm">
                 <span className="font-medium">Kampala time (EAT)</span>
+                {slots.length > 0 && <span>Candidate suggestions · {slots.map(s => s.replace("T"," ")).join(" / ")}</span>}
                 <input
                   type="datetime-local"
                   name="scheduledAt"
                   required
                   min={kampalaInputValue(new Date())}
-                  defaultValue={scheduledAt == null ? undefined : kampalaInputValue(scheduledAt)}
+                  defaultValue={scheduledAt == null ? slots[0] : kampalaInputValue(scheduledAt)}
                   className={inputClass}
                 />
                 <span className="text-muted-foreground">

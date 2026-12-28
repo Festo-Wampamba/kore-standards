@@ -1,4 +1,4 @@
-import { foreignKey, integer, pgTable, primaryKey, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core"
+import { boolean, foreignKey, integer, pgTable, primaryKey, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core"
 import { createdAt } from "../schemaHelpers"
 import { JobListingApplicationTable as applications } from "./jobListingApplication"
 
@@ -29,3 +29,23 @@ export const HiringEventTable = pgTable("hiring_events", {
 ])
 
 export type HiringEvent = typeof HiringEventTable.$inferSelect
+
+// Only the candidate's offered times are shared. Pool labels stay with the employer.
+export const InterviewPlanTable = pgTable("interview_plans", {
+  jobListingId: uuid().notNull(),
+  userId: varchar().notNull(),
+  slots: text().array().notNull().default([]),
+  pools: text().array().notNull().default([]),
+  candidateMail: boolean().notNull().default(false),
+  recruiterMailId: varchar(),
+  candidateSent: integer().notNull().default(0),
+  recruiterSent: integer().notNull().default(0),
+  reminded: integer().notNull().default(0),
+}, table => [
+  primaryKey({ columns: [table.jobListingId, table.userId] }),
+  foreignKey({
+    name: "interview_plan_application_fk",
+    columns: [table.jobListingId, table.userId],
+    foreignColumns: [applications.jobListingId, applications.userId],
+  }).onDelete("cascade"),
+])

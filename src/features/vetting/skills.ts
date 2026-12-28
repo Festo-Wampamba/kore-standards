@@ -29,6 +29,10 @@ const vocabulary = topics.flatMap(({ terms, exercise }) => terms.map(term => ({
   aliases: term.split("|").map(alias => " " + normalise(alias) + " "),
 })))
 
+export function skillAliases(label: string): string[] {
+  return vocabulary.find(item => item.label === label)?.aliases.map(alias => alias.trim()) ?? []
+}
+
 export function skillMentions(text: string) {
   const source = " " + normalise(text) + " "
   return vocabulary.filter(({ aliases }) => aliases.some(alias => source.includes(alias))).map(item => item.label)

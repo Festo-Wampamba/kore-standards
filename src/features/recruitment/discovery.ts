@@ -1,7 +1,7 @@
 import { and, desc, eq, exists, isNotNull, ne } from "drizzle-orm"
 import { db } from "@/drizzle/db"
 import {
-  InterviewTable as interviews, JobListingApplicationTable as applications,
+  InterviewPlanTable as plans, InterviewTable as interviews, JobListingApplicationTable as applications,
   JobListingTable as jobs, OrganizationTable as organizations, UserTable as users,
 } from "@/drizzle/schema"
 import type { Actor } from "./access"
@@ -12,6 +12,7 @@ import { recommend } from "./recommend"
 export async function discoverTalent(a: Actor) {
   if (!a.orgId || !(a.stage || a.rate)) return []
   const rows = await db.select({
+    pools: plans.pools, slots: plans.slots, recruiterMailId: plans.recruiterMailId,
     jobId: jobs.id, title: jobs.title, description: jobs.description,
     district: jobs.district, city: jobs.city, wage: jobs.wage, wageInterval: jobs.wageInterval,
     userId: users.id, name: users.name, email: users.email, letter: applications.coverLetter,
@@ -24,6 +25,7 @@ export async function discoverTalent(a: Actor) {
       isNotNull(interviews.scheduledAt),
     ))).mapWith(Boolean),
   }).from(applications)
+    .leftJoin(plans, and(eq(plans.jobListingId,applications.jobListingId),eq(plans.userId,applications.userId)))
     .innerJoin(jobs, eq(jobs.id, applications.jobListingId))
     .innerJoin(organizations, eq(organizations.id, jobs.organizationId))
     .innerJoin(users, eq(users.id, applications.userId))

@@ -50,9 +50,19 @@ async function ApplicationList() {
 
   if (!rows.length) return <p>You haven’t applied yet. <Link className="underline" href="/">Browse jobs</Link></p>
   const format = new Intl.DateTimeFormat("en-UG", { dateStyle: "medium", timeZone: "Africa/Kampala" })
-  const counts = assessmentProgress(rows, new Date())
+  const now = new Date()
+  const counts = assessmentProgress(rows, now)
+  const upcoming = rows.filter(r => r.introduced && r.appointment && r.appointment > now &&
+    (r.update === "schedule" || r.appointment.getTime()-now.getTime() <= 86400000))
+    .sort((a,b) => a.appointment!.getTime()-b.appointment!.getTime())
   const time = new Intl.DateTimeFormat("en-UG", { dateStyle:"medium", timeStyle:"short", timeZone:"Africa/Kampala" })
   return <>
+    {upcoming.length > 0 && <section aria-label="Interview notifications" className="space-y-2 rounded-xl border border-teal-600/50 bg-teal-600/5 p-4">
+      <h2 className="font-semibold">Interview notifications</h2>
+      {upcoming.map(row => <Link key={row.id} className="block text-sm underline underline-offset-4" href={`/applications/${row.id}`}>
+        {row.update === "schedule" ? "Reply to invitation" : row.update === "candidate_change_requested" ? "Time change pending" : "Coming up within 24 hours"} · {row.title} · {time.format(row.appointment!)} EAT
+      </Link>)}
+    </section>}
     <section className="space-y-3" aria-label="My assessment progress">
       <h2 className="font-semibold">My assessment progress</h2>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">

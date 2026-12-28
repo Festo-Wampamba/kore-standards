@@ -4,7 +4,7 @@ import { db } from "@/drizzle/db"
 import {
   JobListingTable as jobs, JobListingApplicationTable as applications,
   UserTable as users, OrganizationTable as orgs, ResumeFileTable as files,
-  HiringEventTable as events, type HiringEvent,
+  InterviewPlanTable as plans, HiringEventTable as events, type HiringEvent,
 } from "@/drizzle/schema"
 import type { Actor } from "./access"
 import { z } from "zod"
@@ -88,9 +88,10 @@ export async function candidates(a: Actor, id: string, scope: Scope) {
   if (!where) return []
   return db.select({
     userId: users.id, name: users.name, email: users.email, stage: applications.stage,
-    rating: applications.rating, date: applications.createdAt, letter: applications.coverLetter,
+    slots: plans.slots, rating: applications.rating, date: applications.createdAt, letter: applications.coverLetter,
     resume: isNotNull(applications.resumeFileKey).mapWith(Boolean),
   }).from(applications).innerJoin(jobs, eq(jobs.id, applications.jobListingId))
+    .leftJoin(plans, and(eq(plans.userId,applications.userId),eq(plans.jobListingId,applications.jobListingId)))
     .innerJoin(orgs, eq(orgs.id, jobs.organizationId)).innerJoin(users, eq(users.id, applications.userId))
     .where(where).orderBy(desc(applications.introducedAt), desc(applications.createdAt))
 }

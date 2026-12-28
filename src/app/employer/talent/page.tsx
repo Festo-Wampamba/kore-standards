@@ -1,3 +1,4 @@
+import { PoolControls, futureSlots } from "@/features/recruitment/Planning"
 import { Suspense } from "react"
 import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
@@ -22,6 +23,7 @@ async function Talent() {
   if (!a.stage && !a.rate) notFound()
   const profiles = await discoverTalent(a)
   const items = profiles.map(p => {
+    const slots = p.stage === "interested" ? futureSlots(p.slots) : []
     const event = p.events[0]
     const needsChange = event?.kind === "candidate_change_requested"
     const appointment = event?.scheduledAt ?? null
@@ -32,7 +34,7 @@ async function Talent() {
     return {
       id, name: p.name, stage: p.stage, skills: p.match.skills, rating: p.rating,
       scheduled: !!appointment,
-      discovery: { vacancy: p.jobId, title, district:p.district, verified:p.verified, recommended,
+      discovery: { directCount: recommended ? (p.match.directCount ?? 0) : 0, pools:p.pools ?? [], available:slots.length > 0, vacancy: p.jobId, title, district:p.district, verified:p.verified, recommended,
         introduced:p.introduced?.getTime() ?? 0, appointment:appointment?.getTime() ?? null, needsChange },
       content: <article className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-6">
         <header className="flex flex-wrap items-start justify-between gap-3">
@@ -71,10 +73,13 @@ async function Talent() {
           {event.kind === "candidate_confirmed" ? " · Confirmed" : needsChange ? " · Change requested" : " · Awaiting reply"}
         </p>}
         {needsChange && !appointment && <p className="text-sm">Candidate requested a different time.</p>}
+        {slots.length > 0 && <p className="text-sm">Available in Kampala time · {slots.map(s => time.format(new Date(s+":00+03:00"))).join(" · ")}</p>}
+        {a.stage && <PoolControls id={p.jobId} candidateId={p.userId} pools={p.pools ?? []}
+          subscription={!p.recruiterMailId ? "none" : p.recruiterMailId === a.userId ? "mine" : "other"} />}
         <details className="space-y-3 border-t pt-3">
           <summary className="cursor-pointer text-sm font-medium">{a.stage && p.stage === "interested" ?
             (appointment ? "Manage interview" : "Book interview") : "View hiring timeline"}</summary>
-          <EmployerInterview key={p.events.length} id={p.jobId} candidateId={p.userId} canManage={a.stage}
+          <EmployerInterview slots={slots} key={p.events.length} id={p.jobId} candidateId={p.userId} canManage={a.stage}
             stage={p.stage} events={p.events} />
         </details>
       </article>,
@@ -89,6 +94,9 @@ async function Talent() {
         Recommendations compare cover letter mentions with the role. Check proficiency directly with the candidate.
       </p>
     </header>
+    {items.some(i => i.discovery.needsChange) && <p role="status" className="rounded-xl border border-amber-500/50 p-4 text-sm">
+      {items.filter(i => i.discovery.needsChange).length} pending interview time change requests. Choose “Time change requested” under Show profiles to review.
+    </p>}
     {items.length ? <Shortlist items={items} /> : <div className="space-y-2 rounded-xl border border-dashed p-8 text-center">
       <h2 className="font-medium">No introductions yet</h2>
       <p className="text-sm text-muted-foreground">Candidates appear here after KORE reviews their application and introduces them to your organization.</p>

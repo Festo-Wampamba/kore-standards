@@ -7,13 +7,25 @@ import { JobListingTable } from "@/drizzle/schema"
 import { eq } from "drizzle-orm"
 import { revalidateJobListingCache } from "@/features/jobListings/db/cache/jobListings"
 import { getJobListingApplicationIdTag, getJobListingApplicationJobListingTag } from "@/features/jobListingApplications/db/cache/jobListingApplications"
+import { planSchema } from "./plan-input"
+import { updatePlan } from "./plans"
 import { actor, independent, reviewerIds } from "./access"
 import { candidateBookingResponse, changeCandidate, changeSchema, requestReview, verifyVacancy } from "./workflow"
 
 export async function recruitmentAction(id: string, data: FormData) {
   const a = await actor()
+  if (!a || !z.uuid().safeParse(id).success) return "Sign in and try again."
+  const plan = planSchema.safeParse(Object.fromEntries(data))
+  if (plan.success) {
+    if (!await updatePlan(a,id,plan.data)) return plan.data.action === "availability"
+      ? "Choose future Kampala times at least 30 minutes apart for an active introduction."
+      : "Check your permissions and pool names. Up to 12 pools are allowed per profile."
+    revalidatePath("/applications/" + id)
+    revalidatePath("/employer/talent")
+    return null
+  }
   const parsed = changeSchema.safeParse(Object.fromEntries(data))
-  if (!a || !z.uuid().safeParse(id).success || !parsed.success) return "Check the required fields and try again."
+  if (!parsed.success) return "Check the required fields and try again."
   const change = parsed.data
   const job = await db.query.JobListingTable.findFirst({
     columns: { organizationId: true }, where: eq(JobListingTable.id, id),

@@ -12,11 +12,14 @@ export type ShortlistItem = {
   rating: number | null
   scheduled: boolean
   discovery?: {
+    pools: string[]
+    available: boolean
     vacancy: string
     title: string
     district: string | null
     verified: boolean
     recommended: boolean
+    directCount: number
     introduced: number
     appointment: number | null
     needsChange: boolean
@@ -50,6 +53,9 @@ export function Shortlist({ items }: { items: ShortlistItem[] }) {
   const [sortOrder, setSortOrder] = useState<SortOrder>(discovery ? "recommended" : "latest")
   const [vacancy, setVacancy] = useState("")
   const [focus, setFocus] = useState("all")
+  const [selectedPool,setPool] = useState("")
+  const pools = [...new Set(items.flatMap(item => item.discovery?.pools ?? []))].sort()
+  const pool = pools.includes(selectedPool) ? selectedPool : ""
   const roles = new Map(items.flatMap(item => item.discovery
     ? [[item.discovery.vacancy, item.discovery.title] as const] : []))
 
@@ -57,6 +63,8 @@ export function Shortlist({ items }: { items: ShortlistItem[] }) {
     const normalizedQuery = query.trim().toLocaleLowerCase()
     const matches = items.filter(item => {
       const d = item.discovery
+      if (pool && !d?.pools.includes(pool)) return false
+      if (focus === "available" && !d?.available) return false
       if (vacancy && d?.vacancy !== vacancy) return false
       if ((focus === "verified" && !d?.verified) || (focus === "recommended" && !d?.recommended)
         || (focus === "change" && !d?.needsChange)) return false
@@ -69,12 +77,13 @@ export function Shortlist({ items }: { items: ShortlistItem[] }) {
     if (sortOrder === "name") return matches.sort((a,b) => a.name.localeCompare(b.name, "en-UG", { sensitivity: "base" }))
     if (sortOrder === "rating") return matches.sort((a,b) => (b.rating ?? -1) - (a.rating ?? -1))
     if (sortOrder === "recommended") return matches.sort((a,b) =>
-      Number(b.discovery?.recommended) - Number(a.discovery?.recommended))
+      Number(b.discovery?.recommended) - Number(a.discovery?.recommended) ||
+      (b.discovery?.directCount ?? 0) - (a.discovery?.directCount ?? 0))
     if (sortOrder === "appointment") return matches.sort((a,b) =>
       (a.discovery?.appointment ?? Infinity) - (b.discovery?.appointment ?? Infinity))
     if (discovery) return matches.sort((a,b) => (b.discovery?.introduced ?? 0) - (a.discovery?.introduced ?? 0))
     return matches
-  }, [items, query, stage, sortOrder, vacancy, focus, discovery])
+  }, [items, query, stage, sortOrder, vacancy, focus, discovery, pool])
 
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-5">
@@ -138,11 +147,19 @@ export function Shortlist({ items }: { items: ShortlistItem[] }) {
               <option value="all">All introductions</option>
               <option value="verified">Review verified</option>
               <option value="recommended">Recommended</option>
+              <option value="available">Availability shared</option>
               <option value="change">Time change requested</option>
             </select>
           </label>
+          <label className="min-w-0 space-y-2 text-sm font-medium">
+            <span className="block">Talent pool</span>
+            <select className={selectClassName} value={pool} onChange={e => setPool(e.target.value)}>
+              <option value="">All pools and unsaved profiles</option>
+              {pools.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
           <button type="button" className="self-end py-2 text-sm underline" onClick={() => {
-            setFocus("all"); setQuery(""); setStage("all"); setVacancy(""); setSortOrder("recommended")
+            setPool(""); setFocus("all"); setQuery(""); setStage("all"); setVacancy(""); setSortOrder("recommended")
           }}>Reset filters</button>
         </>}
       </div>

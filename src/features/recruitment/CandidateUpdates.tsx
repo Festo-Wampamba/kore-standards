@@ -1,3 +1,6 @@
+import { Availability, futureSlots } from "./Planning"
+import { candidatePlan } from "./plans"
+import { CalendarLinks } from "./CalendarLinks"
 import { candidateUpdates } from "./workflow"
 import { BookingResponse } from "./BookingResponse"
 
@@ -12,10 +15,12 @@ const format = new Intl.DateTimeFormat("en-UG", {
   timeZone: "Africa/Kampala", dateStyle: "medium", timeStyle: "short",
 })
 
-export async function CandidateUpdates({ userId, jobId, employer }: {
+export async function CandidateUpdates({ userId, jobId, employer, active }: {
+  active: boolean;
   userId: string; jobId: string; employer: string
 }) {
   const [latest, ...past] = await candidateUpdates(userId,jobId)
+  const plan = active ? await candidatePlan(jobId,userId) : undefined
   function entry(event: typeof latest) {
     return <li key={event.version} className="space-y-2 break-words">
       <h3 className="font-semibold">{labels[event.kind]}</h3>
@@ -28,6 +33,8 @@ export async function CandidateUpdates({ userId, jobId, employer }: {
   }
   return <section aria-label="Employer updates" className="space-y-4 rounded-xl border p-5">
     <h2 className="text-lg font-semibold">Updates from {employer}</h2>
+    {active && <Availability id={jobId} slots={futureSlots(plan?.slots ?? null)} mail={plan?.mail ?? false} />}
+    {active && latest?.scheduledAt && <CalendarLinks jobId={jobId} candidateId={userId} scheduledAt={latest.scheduledAt} />}
     {latest ? <ul>{entry(latest)}</ul> : <p>KORE introduced you to this employer. Check here for interview details and feedback.</p>}
     {latest?.kind === "schedule" && latest.scheduledAt && latest.scheduledAt.getTime() > new Date().getTime() &&
       <BookingResponse jobId={jobId} candidateId={userId} version={latest.version} scheduledAt={latest.scheduledAt} />}

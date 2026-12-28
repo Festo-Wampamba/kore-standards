@@ -1,3 +1,4 @@
+import { futureSlots } from "./Planning"
 import Link from "next/link"
 import { skillMentions } from "../vetting/skills"
 import { ReviewerPanel } from "../vetting/ReviewerPanel"
@@ -73,7 +74,7 @@ export async function Applicants({ id, a, scope, visibleIds }: { id: string, a: 
       {row.resume ? <a className="inline-block text-sm underline" href={`/api/submissions/${id}/${encodeURIComponent(row.userId)}?scope=${scope}`}>Download submitted CV</a>
         : <p>Submitted CV unavailable</p>}
       {review ? <ReviewerPanel a={a} jobId={id} candidateId={row.userId} resume={!!row.resume} /> : <>
-        <EmployerInterview key={events.length} id={id} candidateId={row.userId} stage={row.stage} canManage={a.stage} events={events} />
+        <EmployerInterview slots={futureSlots(row.slots)} key={events.length} id={id} candidateId={row.userId} stage={row.stage} canManage={a.stage} events={events} />
         {a.rate && <ReviewForm id={id}>
           <input type="hidden" name="candidateId" value={row.userId} />
           <select className={selectStyle} name="rating" aria-label="Applicant rating" defaultValue={row.rating ?? 0}>

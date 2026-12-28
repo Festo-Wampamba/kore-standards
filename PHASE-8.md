@@ -130,3 +130,33 @@ A change request keeps the slot until the employer reschedules or cancels.
 Updates are in-app only. The rehearsal above checks the Entebbe introduction,
 recommendation, time change and confirmation. Run `pnpm test:db` for concurrent
 bookings, organization isolation and stale responses.
+
+## Phase 8.4 — Interview planning and talent pools
+
+In **My applications**, open an introduction and save up to three suggested
+30-minute times in Kampala time. Blank fields withdraw suggestions. A suggestion
+does not reserve time. The employer still proposes the appointment and KORE
+checks booking conflicts. Invitations needing a response and upcoming bookings
+appear above the application list.
+
+In **Talent discovery**, filter by availability or a named pool. Recruiters with
+stage permissions can add or remove pool labels on individual introductions.
+Pools group profiles across this team's vacancies without granting new access.
+The recommended view prioritizes verified introductions with shared skills.
+Read the direct and related terms and verify missing evidence in conversation.
+No recommendation changes a hiring decision.
+
+Both parties can download an ICS file or open a Google Calendar draft. The file
+includes the employer's instructions. Google receives a generic title and time
+when the link is opened. These are one-time exports. Replace old entries after
+changes and delete them after cancellation.
+
+Email is opt-in per introduction. Set ALERT_FROM_EMAIL, RESEND_API_KEY, APP_URL
+and ALERTS_ENABLED=true only after approving a sender. The shared switch also
+enables existing job alerts. Sync /api/inngest and check interview-notifications
+runs every five minutes. A candidate can enable booking changes and a reminder
+in availability. One recruiter can subscribe to replies under the profile's
+pool controls. KORE rechecks their permission before sending. Only the latest
+state is delivered. Changes older than 24 hours are skipped. Reminders apply
+within 24 hours of an active booking. The rehearsal uses an in-memory inbox
+and checks access, rescheduling, cancellation and duplicate suppression.
