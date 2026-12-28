@@ -1,3 +1,4 @@
+import { PracticalBrief } from "./PracticalBrief"
 import { interviewConsent } from "./types"
 import { EvidenceButton } from "./EvidenceButton"
 import type { Actor } from "../recruitment/access"
@@ -21,6 +22,7 @@ export async function ReviewerPanel({ a, jobId, candidateId, resume }: {
     {row.questions.map((q,i) => <div key={i} className="space-y-2 whitespace-pre-wrap break-words rounded-md border p-3">
       <strong>{i+1}. {q.criterion}</strong>
       <p>{q.prompt}</p>
+      {q.sample && <PracticalBrief sample={q.sample} />}
       {row.answers[i] && <><p>{row.answers[i]}</p><strong>{row.followUps[i]}</strong><p>{row.responses[i]}</p></>}
       <p className="text-muted-foreground">{q.rubric}</p>
       {row.evidence && <p>{row.evidence[i].points}/4 · {row.evidence[i].evidence}</p>}

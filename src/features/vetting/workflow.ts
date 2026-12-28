@@ -1,3 +1,4 @@
+import { practicalVersion } from "./practical"
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm"
 import { db } from "@/drizzle/db"
 import {
@@ -92,7 +93,7 @@ export async function candidateTransition(userId: string, input: CandidateInput)
     const human = input.action !== "start"
     const [created] = await tx.insert(attempts).values({
       jobListingId: job.id, userId, role, version: (latest?.version ?? 0) + 1,
-      consentAt: new Date(), consentVersion: input.consentVersion ?? "kore-consent-v1", rubricVersion: "kore-practical-v2",
+      consentAt: new Date(), consentVersion: input.consentVersion ?? "kore-consent-v1", rubricVersion: practicalVersion,
       status: human ? "human" : "draft", submittedAt: human ? new Date() : null, questions, model,
       answers: ["","",""], followUps: ["","",""], responses: ["","",""],
     }).returning()

@@ -2,6 +2,8 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { setTimeout as wait } from "node:timers/promises"
+import { loadReviewDesk } from "@/features/recruitment/desk-data"
+import { readTalentIntelligence } from "@/features/admin/intelligence"
 import { db } from "@/drizzle/db"
 import { JobListingTable, OrganizationTable, UserTable } from "@/drizzle/schema"
 import { toggleJobListingStatusAtomically as publish } from "@/features/jobListings/db/transactionalJobListings"
@@ -18,7 +20,7 @@ async function simulate() {
   assert.equal(process.env.DB_HOST, "127.0.0.1")
   assert.equal(process.env.DB_NAME, "kore_assessment_synthetic_test")
   assert.equal(process.env.CLERK_SECRET_KEY, "synthetic-only")
-  const orgId = randomUUID(), jobId = randomUUID()
+  const orgId = "zitadel_" + randomUUID(), jobId = randomUUID()
   const verifier: Actor = { userId: randomUUID(), orgId: undefined, request: false, stage: false,
     rate: false, reviewer: false, verifier: true }
   const reviewer = { ...verifier, userId: randomUUID(), verifier: false, reviewer: true }
@@ -39,7 +41,7 @@ async function simulate() {
   const shortlist = () => candidates(employer, jobId, "employer")
   const consent = { jobId, consent: true, consentVersion: interviewConsent }
   const answers = [
-    "I reconcile mobile money receipts using transaction IDs and flag duplicates.",
+    "The statement shows UGX 105,000 against UGX 90,000 in the cashbook. I would verify the repeated B08 and missing C21 with the provider before changing the ledger.",
     "At our savings group I reduced duplicate payments by 20% using Excel.",
     "During power cuts I used a paper ledger and called the treasurer.",
   ]
@@ -57,6 +59,7 @@ async function simulate() {
     const act = (data: unknown) => candidateTransition(candidateId, candidateInput.parse(data))
     let attempt = await act({ ...consent, action: written ? "start" : "human" })
     assert.ok(attempt)
+    assert.equal(attempt.questions[0].sample?.skill, "Mobile money reconciliation")
     const attemptId = attempt.id
     const identity = { candidateId, jobId, attemptId }
     assert.equal(await preparationSource(reviewer, { ...identity, revision: attempt.revision }), null)
@@ -73,11 +76,14 @@ async function simulate() {
       const guide = await evidenceGuide(source)
       assert.equal(guide.method, "Local semantic search")
       assert.equal(guide.passages.length, 3)
-      guide.passages.forEach(({ excerpt }, i) => assert.ok(excerpt && [answers[i], responses[i]].includes(excerpt)))
+      guide.passages.forEach(({ excerpt }, i) => assert.ok(excerpt && [answers[i], responses[i]].some(text => text.includes(excerpt))))
       console.log(guide.method, "3 source-bound passages")
     } else assert.equal(attempt.status, "human")
     assert.equal((await shortlist()).length, 0)
     const review = (data: unknown) => reviewerTransition(reviewer, reviewInput.parse(data))
+    const desk = await loadReviewDesk(reviewer)
+    assert.equal(desk.cases.find(c => c.candidateId === candidateId)?.stage, "submitted")
+    assert.equal((await loadReviewDesk({ ...reviewer, userId: randomUUID() })).cases.length, 0)
     const time = Date.now() + 1500
     assert.ok(await review({ ...identity, action: "schedule", revision: attempt.revision,
       scheduledAt: new Date(time).toISOString(), instructions: "Simulated Kampala time interview" }))
@@ -101,6 +107,17 @@ async function simulate() {
     console.log(written ? "Written" : "Human only", view.score, decision)
     if (!written) assert.equal((await act({ ...consent, action: "reassess", attemptId }))?.status, "human")
   }
+  const open = (await loadReviewDesk(reviewer)).cases
+  assert.equal(open.length, 1)
+  assert.notEqual(open[0].candidateId, writtenId)
+  const report = await readTalentIntelligence()
+  assert.equal(report.stats.applications, 2)
+  assert.equal(report.stats.reviewed, 1)
+  assert.equal(report.stats.pending, 1)
+  assert.equal(report.outcomes.advance, 1)
+  assert.equal(report.districts[0].district, "Wakiso")
+  assert.ok(!JSON.stringify(report).includes(writtenId))
+  console.log("Reviewer assignment, reassessment and Wakiso intelligence confirmed")
   const list = await shortlist()
   assert.deepEqual(list.map(c => c.userId), [writtenId])
   assert.ok(["answers", "responses", "reason", "feedback", "evidence"].every(k => !(k in list[0])))

@@ -1,7 +1,9 @@
+import { workSample, type WorkSample } from "./practical"
 import { cleanText, FAIR_EVIDENCE_CONTEXTS, questionFocus } from "./guidance"
 import { cosine, embed } from "../matching/embeddings"
 
 export type Question = {
+  sample?: WorkSample
   criterion: string
   prompt: string
   rubric: string
@@ -146,11 +148,13 @@ function buildQuestions(job: InterviewJob, anchors: Anchor[]): Question[] {
   const place = placeFor(job)
   const arrangement = arrangementFor(job)
   const [first, second, third] = anchors
+  const sample = workSample(role, first.text)
   return [
     {
+      sample,
       criterion: `Practical ${role} judgement`,
-      prompt: `For the ${role} role, how would you practically handle ${first.text}? Walk through your first steps, tools or methods, and the checks you would make. You may use an example from work, study, volunteering, community activity, or another relevant setting.`,
-      rubric: rubric(first.text),
+      prompt: `For the ${role} role in ${place}, complete the work sample below. Relate your approach to ${first.text}. Use only fictional information.`,
+      rubric: rubric(sample.skill),
     },
     {
       criterion: `Evidence of ${role} experience`,

@@ -36,9 +36,10 @@ export async function EmployerReview({ job }: { job: Job }) {
   </section>
 }
 
-export async function Applicants({ id, a, scope }: { id: string, a: Actor, scope: "review" | "employer" }) {
-  const rows = await candidates(a, id, scope)
+export async function Applicants({ id, a, scope, visibleIds }: { id: string, a: Actor, scope: "review" | "employer", visibleIds?: Set<string> }) {
   const review = scope === "review"
+  const rows = (await candidates(a, id, scope)).filter(row =>
+    !review || (row.userId !== a.userId && (!visibleIds || visibleIds.has(row.userId))))
   const histories = new Map<string, HiringEvent[]>()
   if (!review && rows.length) {
     for (const { event } of await employerHistory(a,id)) {
@@ -50,7 +51,7 @@ export async function Applicants({ id, a, scope }: { id: string, a: Actor, scope
   const items = rows.map(row => {
     const skills = !review && row.letter ? skillMentions(row.letter) : []
     const events = histories.get(row.userId) ?? []
-    const content = <article className="min-w-0 space-y-4 rounded-lg border p-4" key={row.userId}>
+    const content = <article id={review ? `case-${id}-${row.userId}` : undefined} className="scroll-mt-5 target:ring-2 target:ring-primary min-w-0 space-y-4 rounded-lg border p-4" key={row.userId}>
       <div className="flex flex-wrap items-center gap-3">
         <h4 className="font-medium">{row.name}</h4>
         <Badge variant="secondary">{events[0]?.kind === "schedule" ? "Interview scheduled" : stages[row.stage]}</Badge>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { candidateGuidance } from "./guidance"
+import { PracticalBrief } from "./PracticalBrief"
 import { interviewConsent, type CandidateAttempt } from "./types"
 
 type InterviewAction = "start" | "human" | "save" | "submit" | "reassess"
@@ -245,7 +246,7 @@ export function CandidateInterview({ jobId, attempt, history }: CandidateIntervi
           <div className="space-y-1">
             <h2 id="interview-choice-title" className="text-lg font-semibold">Choose an interview path</h2>
             <p className="text-sm text-muted-foreground">
-              Answer local AI questions at your own pace, or request an accessible human interview with KORE.
+              Complete a practical task and two questions at your own pace, or discuss them in an accessible human interview. No extra uploads are needed.
             </p>
           </div>
           <ConsentBlock consent={consent} disabled={isBusy} onChange={setConsent} />
@@ -426,6 +427,7 @@ function DraftInterview({
               <fieldset key={`${question.criterion}-${index}`} className="space-y-3 rounded-lg border p-4">
                 <legend className="px-1 text-base font-medium">{index + 1}. {question.criterion}</legend>
                 <p className="text-sm">{question.prompt}</p>
+                {question.sample && <PracticalBrief sample={question.sample} />}
                 <details className="text-sm text-muted-foreground">
                   <summary className="cursor-pointer font-medium">How to approach this question</summary>
                   <ul id={guidanceId} className="mt-2 list-disc space-y-1 pl-5">
@@ -436,7 +438,7 @@ function DraftInterview({
                   <summary className="cursor-pointer font-medium">What this question looks for</summary>
                   <p id={rubricId} className="mt-2 whitespace-pre-wrap">{question.rubric}</p>
                 </details>
-                <label htmlFor={answerId} className="block text-sm font-medium">Your answer to question {index + 1}</label>
+                <label htmlFor={answerId} className="block text-sm font-medium">{question.sample ? "Your work sample" : `Your answer to question ${index + 1}`}</label>
                 <Textarea
                   id={answerId}
                   value={answers[index] ?? ""}
@@ -445,7 +447,7 @@ function DraftInterview({
                   rows={5}
                   maxLength={3_000}
                   aria-describedby={`${rubricId} ${guidanceId}`}
-                  placeholder="Describe the situation, your actions, and what you learned."
+                  placeholder={question.sample ? "Write your response here. Include your checks and assumptions." : "Describe the situation, your actions, and what you learned."}
                 />
               </fieldset>
             )
@@ -527,6 +529,12 @@ function InterviewStatus({
   return (
     <section className="space-y-4 rounded-xl border p-5" aria-labelledby="interview-status-title">
       <h2 id="interview-status-title" className="text-lg font-semibold">Interview status</h2>
+      {attempt.questions[0]?.sample && <details className="space-y-3">
+        <summary className="cursor-pointer font-medium">Review the practical task</summary>
+        <p className="my-2 text-sm">{attempt.questions[0].prompt}</p>
+        <PracticalBrief sample={attempt.questions[0].sample} />
+        {attempt.answers[0] && <p className="mt-3 whitespace-pre-wrap break-words text-sm"><strong>Your work sample</strong>{"\n"}{attempt.answers[0]}</p>}
+      </details>}
       {attempt.status === "submitted" && (
         <p className="text-sm text-muted-foreground">Your saved answers are waiting for review by assigned KORE staff.</p>
       )}

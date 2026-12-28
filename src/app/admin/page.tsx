@@ -5,20 +5,25 @@ import { Suspense } from "react"
 import {
   Activity,
   ArrowUpRight,
+  BarChart3,
   Building2,
   CheckCircle2,
   ClipboardCheck,
+  Gauge,
   FileText,
   Link2,
+  MapPinned,
+  Sparkles,
   ShieldCheck,
   UserRound,
   Users,
 } from "lucide-react"
 import { getAdminDashboard } from "@/features/admin/dashboard"
+import { readTalentIntelligence, type TalentIntelligence } from "@/features/admin/intelligence"
 
 type AdminPageProps = PageProps<"/admin">
 type Dashboard = NonNullable<Awaited<ReturnType<typeof getAdminDashboard>>>
-type Tab = "overview" | "users" | "organizations" | "subscriptions" | "audit"
+type Tab = "overview" | "users" | "organizations" | "subscriptions" | "audit" | "intelligence"
 
 const tabs: Array<{ id: Tab; label: string }> = [
   { id: "overview", label: "Overview" },
@@ -26,6 +31,7 @@ const tabs: Array<{ id: Tab; label: string }> = [
   { id: "organizations", label: "Organizations" },
   { id: "subscriptions", label: "Subscriptions" },
   { id: "audit", label: "Audit log" },
+  { id: "intelligence", label: "Talent intelligence" },
 ]
 
 const tabDescriptions: Record<Tab, string> = {
@@ -34,6 +40,7 @@ const tabDescriptions: Record<Tab, string> = {
   organizations: "Verify the organizations publishing on KORE.",
   subscriptions: "Change an employer’s plan, set an expiry or suspend listing privileges.",
   audit: "A traceable record of administrative changes.",
+  intelligence: "Track demand, assessment progress and hiring outcomes across Uganda.",
 }
 
 export default function AdminPage(props: AdminPageProps) {
@@ -185,6 +192,7 @@ async function AdminDashboard({ searchParams }: Pick<AdminPageProps, "searchPara
           {tab === "organizations" && <OrganizationsPanel organizations={dashboard.organizations} />}
           {tab === "subscriptions" && <SubscriptionsPanel organizations={dashboard.organizations} />}
           {tab === "audit" && <AuditPanel events={dashboard.events} />}
+          {tab === "intelligence" && <TalentIntelligencePanel intelligence={await readTalentIntelligence()} />}
         </div>
       </div>
     </div>
@@ -259,6 +267,171 @@ function Overview({ dashboard }: { dashboard: Dashboard }) {
       </div>
     </div>
   )
+}
+
+function TalentIntelligencePanel({ intelligence }: { intelligence: TalentIntelligence }) {
+  const cards = [
+    { label: "Published vacancies", value: intelligence.stats.publishedVacancies, hint: "approved and verified", icon: MapPinned, tone: "text-sky-300", wash: "bg-sky-400/[0.10]" },
+    { label: "Applications", value: intelligence.stats.applications, hint: "public pilot roles", icon: FileText, tone: "text-violet-300", wash: "bg-violet-400/[0.10]" },
+    { label: "Assessed applications", value: intelligence.stats.assessedApplications, hint: `${intelligence.stats.assessmentCoverage}% coverage`, icon: Sparkles, tone: "text-emerald-300", wash: "bg-emerald-400/[0.10]" },
+    { label: "Advance rate", value: intelligence.stats.advanceRate == null ? "—" : `${intelligence.stats.advanceRate}%`, hint: "advance / decline outcomes", icon: Gauge, tone: "text-amber-300", wash: "bg-amber-400/[0.10]" },
+  ] as const
+  const maxDistrictApplications = Math.max(1, ...intelligence.districts.map(row => row.applications))
+  const maxSkillDemand = Math.max(1, ...intelligence.skills.map(row => row.vacancies))
+  const outcomeLabels: Record<keyof TalentIntelligence["outcomes"], string> = {
+    advance: "Advance",
+    retry: "Retry",
+    decline: "Decline",
+    pending: "Pending",
+  }
+  const outcomeTones: Record<keyof TalentIntelligence["outcomes"], string> = {
+    advance: "bg-emerald-300",
+    retry: "bg-amber-300",
+    decline: "bg-rose-300",
+    pending: "bg-sky-300",
+  }
+
+  return (
+    <div className="space-y-6">
+      <section className="overflow-hidden rounded-2xl border border-emerald-300/15 bg-gradient-to-br from-emerald-400/[0.12] via-white/[0.035] to-sky-400/[0.08] p-5 sm:p-6">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="max-w-2xl">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
+              <BarChart3 className="size-4" aria-hidden="true" />
+              Uganda pilot
+            </div>
+            <h3 className="mt-3 text-xl font-semibold text-white">Talent intelligence for Uganda</h3>
+            <p className="mt-2 text-sm leading-6 text-slate-300">These figures cover published vacancies from verified employers. Each application contributes only its latest submitted assessment.</p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs font-medium text-emerald-200">
+            <ShieldCheck className="size-3.5" aria-hidden="true" />
+            Aggregate only
+          </span>
+        </div>
+      </section>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {cards.map(card => {
+          const Icon = card.icon
+          return (
+            <div key={card.label} className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm text-slate-400">{card.label}</p>
+                  <p className="mt-3 text-3xl font-semibold tracking-tight text-white">{typeof card.value === "number" ? formatCount(card.value) : card.value}</p>
+                  <p className="mt-1 text-xs text-slate-500">{card.hint}</p>
+                </div>
+                <span className={`grid size-10 place-items-center rounded-xl ${card.wash} ${card.tone}`}>
+                  <Icon className="size-5" aria-hidden="true" />
+                </span>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
+        <Panel>
+          <PanelHeader title="District demand" description="Published vacancies and applications by Uganda district. Remote or missing locations stay clearly labelled." />
+          {intelligence.districts.length === 0 ? <EmptyState label="No published vacancies yet." /> : (
+            <div className="divide-y divide-white/10">
+              {intelligence.districts.slice(0, 8).map(row => (
+                <div key={row.district} className="px-5 py-4 sm:px-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-white">{row.district}</p>
+                      <p className="mt-1 text-xs text-slate-500">{formatCount(row.vacancies)} {row.vacancies === 1 ? "vacancy" : "vacancies"} · {formatCount(row.assessments)} assessed</p>
+                    </div>
+                    <span className="shrink-0 text-right text-sm font-semibold text-slate-200">{formatCount(row.applications)}<span className="ml-1 text-xs font-normal text-slate-500">apps</span></span>
+                  </div>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-sky-300" style={{ width: `${(row.applications / maxDistrictApplications) * 100}%` }} />
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                    <span>{row.advanceRate == null ? "No final decisions yet" : `${row.advanceRate}% advance rate`}</span>
+                    <span>{formatCount(row.advances)} advanced</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        <Panel>
+          <PanelHeader title="Skill demand" description="Distinct published vacancies mentioning a supported skill in the vacancy description." />
+          {intelligence.skills.length === 0 ? <EmptyState label="No supported skills found in published descriptions." /> : (
+            <div className="divide-y divide-white/10">
+              {intelligence.skills.slice(0, 8).map(row => (
+                <div key={row.skill} className="px-5 py-4 sm:px-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="truncate text-sm font-medium text-white">{row.skill}</span>
+                    <span className="shrink-0 text-sm text-slate-300">{formatCount(row.vacancies)} <span className="text-xs text-slate-500">{row.vacancies === 1 ? "vacancy" : "vacancies"}</span></span>
+                  </div>
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+                    <span className="block h-full rounded-full bg-emerald-300" style={{ width: `${(row.vacancies / maxSkillDemand) * 100}%` }} />
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">Mentioned in {row.share}% of published vacancies</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
+        <Panel>
+          <PanelHeader title="Assessment outcomes" description="The latest submitted assessment for each application." />
+          <div className="space-y-4 px-5 py-5 sm:px-6">
+            {(Object.keys(outcomeLabels) as Array<keyof TalentIntelligence["outcomes"]>).map(key => {
+              const count = intelligence.outcomes[key]
+              const total = Math.max(1, intelligence.stats.assessments)
+              return (
+                <div key={key}>
+                  <div className="flex items-center justify-between gap-4 text-sm">
+                    <span className="inline-flex items-center gap-2 text-slate-300"><span className={`size-2 rounded-full ${outcomeTones[key]}`} aria-hidden="true" />{outcomeLabels[key]}</span>
+                    <span className="font-medium text-white">{formatCount(count)} <span className="text-xs font-normal text-slate-500">{Math.round((count / total) * 100)}%</span></span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true"><span className={`block h-full rounded-full ${outcomeTones[key]}`} style={{ width: `${(count / total) * 100}%` }} /></div>
+                </div>
+              )
+            })}
+          </div>
+        </Panel>
+
+        <Panel>
+          <PanelHeader title="Reviewer workload" description="Current queue state from the same latest-assessment view." />
+          <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6">
+            <WorkloadMetric label="Pending review" value={intelligence.workload.pendingReviews} tone="text-sky-200" />
+            <WorkloadMetric label="Submitted" value={intelligence.workload.submitted} tone="text-violet-200" />
+            <WorkloadMetric label="Scheduled" value={intelligence.workload.scheduled} tone="text-amber-200" />
+            <WorkloadMetric label="Human requested" value={intelligence.workload.humanRequested} tone="text-rose-200" />
+            <WorkloadMetric label="Reviewed" value={intelligence.workload.reviewed} tone="text-emerald-200" />
+            <WorkloadMetric label="Total applications" value={intelligence.workload.totalApplications} tone="text-slate-200" />
+          </div>
+        </Panel>
+      </div>
+
+      <Panel>
+        <PanelHeader title="Application outcomes" description="Stage totals for applications attached to published, verified vacancies." />
+        <div className="grid gap-3 p-5 sm:grid-cols-5 sm:p-6">
+          {(["applied", "interested", "interviewed", "hired", "denied"] as const).map(stage => (
+            <div key={stage} className="rounded-xl border border-white/10 bg-black/10 p-4">
+              <p className="text-xs capitalize text-slate-500">{stage}</p>
+              <p className="mt-2 text-2xl font-semibold text-white">{formatCount(intelligence.applicationStages[stage])}</p>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    </div>
+  )
+}
+
+function WorkloadMetric({ label, value, tone }: { label: string; value: number; tone: string }) {
+  return <div className="rounded-xl border border-white/10 bg-black/10 p-4"><p className="text-xs text-slate-500">{label}</p><p className={`mt-2 text-2xl font-semibold ${tone}`}>{formatCount(value)}</p></div>
+}
+
+function formatCount(value: number) {
+  return new Intl.NumberFormat("en-UG").format(value)
 }
 
 function MetricCallout({ label, value }: { label: string; value: number }) {
@@ -483,7 +656,7 @@ function StatusBadge({ children, tone }: { children: React.ReactNode; tone: "eme
 }
 
 function NavIcon({ tab }: { tab: Tab }) {
-  const Icon = tab === "users" ? UserRound : tab === "organizations" || tab === "subscriptions" ? Building2 : tab === "audit" ? FileText : Activity
+  const Icon = tab === "intelligence" ? BarChart3 : tab === "users" ? UserRound : tab === "organizations" || tab === "subscriptions" ? Building2 : tab === "audit" ? FileText : Activity
   return <Icon className="size-4 text-slate-500 transition group-hover:text-emerald-300" aria-hidden="true" />
 }
 

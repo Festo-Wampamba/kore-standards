@@ -76,3 +76,36 @@ reference differently in four cases. At 85% the minimum is 11/12 (92%) with
 three splits. The second rater fell below that higher reference in all six
 panel advances. Keep both references advisory. Human sign-off still requires
 independent practitioners and a separate hosted staff account walkthrough.
+
+## Phase 8.2 — practical assessments and talent intelligence
+
+Open **My applications** for the candidate's private assessment summary. The counters
+use the latest attempt per application and separate open tasks, reviews, upcoming
+KORE appointments and introductions. Employer interviews are listed separately.
+Appointment times use Africa/Kampala.
+
+New interviews use kore-practical-v3. One of three criteria is now a work sample.
+The title selects a fictional accounting, software, data, education, customer or
+inventory exercise. Other roles use a work plan based on the vacancy. Candidates
+can submit plain text, save a draft or request the human route. The same brief is
+available for a live discussion. The assigned reviewer scores each criterion from
+0 to 4 and records evidence after the interview. No program runs candidate code.
+
+The question snapshot stores the brief, task and checks. Older attempts retain
+their original questions. No database migration or change to identity settings
+is needed. Keep v2 calibration separate from v3. Before real interviews, have
+two reviewers independently score fresh samples for each approved role and
+compare with the panel using the Phase 8.1 checklist above.
+
+The **Review desk** at /review separates verifier requests from assigned cases.
+Check the vacancy and stage filters, including appointments due in Kampala.
+A reviewer must be independent of the employer. The **Talent intelligence**
+tab at /admin?tab=intelligence covers published, approved vacancies from
+verified employers. Skill counts describe vacancy text, not demonstrated
+candidate skills. A fresh reassessment supersedes the earlier submission in
+the report. Drafts do not contribute to assessment counts.
+
+Run the isolated rehearsal above to verify that the pending case stays on the
+assigned desk, the introduction leaves it and the Wakiso report counts one
+pending and one reviewed application. The synthetic actors exercise database
+workflows without changing staff appointments or Clerk settings.

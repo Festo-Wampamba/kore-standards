@@ -64,6 +64,7 @@ test("verification, independent reviewer assignment, introduction and employer i
   assert.equal(await act(outsider.userId,start),null)
   const draft = await act(candidateId,start)
   assert.ok(draft)
+  assert.equal(draft.questions[0].sample?.skill, "Work planning and handover")
   assert.equal(await act(candidateId,start),null)
   assert.deepEqual(await reviewerHistory(reviewer,id,candidateId),[])
   const save = { action:"save" as const, jobId:id, attemptId:draft.id, revision:draft.revision,
@@ -80,6 +81,10 @@ test("verification, independent reviewer assignment, introduction and employer i
   assert.deepEqual(await reviewerHistory({...reviewer,userId:other},id,candidateId),[])
   assert.equal((await reviewerHistory(reviewer,id,candidateId)).length,1)
   const [written] = await candidateHistory(id,candidateId)
+  assert.deepEqual(written.questions[0].sample, draft.questions[0].sample)
+  const [assigned] = await reviewerHistory(reviewer, id, candidateId)
+  assert.equal(assigned.attempt.rubricVersion, "kore-practical-v3")
+  assert.deepEqual(assigned.attempt.questions[0].sample, draft.questions[0].sample)
   const request = {candidateId,jobId:id,attemptId:written.id,revision:written.revision}
   const consentChange = (version:string) => db.update(interviews)
     .set({consentVersion:version,updatedAt:new Date(written.revision)}).where(eq(interviews.id,written.id))

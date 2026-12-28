@@ -21,7 +21,7 @@ export async function evidenceGuide(row: { questions: Question[]; answers: strin
     const excerpts = [row.answers[index], row.responses[index]].flatMap(text =>
       text.split(/(?<=[.!?])\s+|\n+/u).map(line => line.trim()).filter(Boolean).slice(0, 4)
         .map(line => line.length > 360 ? line.slice(0, 359) + "…" : line))
-    return { query: q.criterion + " " + q.prompt, excerpts }
+    return { query: [q.criterion, q.sample?.skill, q.sample?.deliverable, q.prompt].filter(Boolean).join(" "), excerpts }
   })
   const texts = groups.flatMap(group => [group.query, ...group.excerpts])
   const vectors = await encode(texts).catch(() => null)

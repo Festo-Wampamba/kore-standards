@@ -1,3 +1,4 @@
+import { assessmentProgress } from "@/features/vetting/progress"
 import { Suspense } from "react"
 import Link from "next/link"
 import { redirect } from "next/navigation"
@@ -27,7 +28,7 @@ async function ApplicationList() {
   const { userId } = await getCurrentUser()
   if (!userId) redirect("/sign-in")
   const latest = db.selectDistinctOn([interviews.jobListingId], {
-    jobId: interviews.jobListingId, status: interviews.status, decision: interviews.decision,
+    jobId: interviews.jobListingId, status: interviews.status, interviewTime: interviews.scheduledAt, decision: interviews.decision,
   }).from(interviews).where(eq(interviews.userId, userId))
     .orderBy(interviews.jobListingId, desc(interviews.version)).as("latest")
   const updates = db.selectDistinctOn([events.jobListingId], {
@@ -36,7 +37,7 @@ async function ApplicationList() {
     .orderBy(events.jobListingId,desc(events.version)).as("updates")
   const rows = await db.select({
     update: updates.kind, appointment: updates.appointment,
-    interview: latest.status, decision: latest.decision, introduced: applications.introducedAt,
+    interview: latest.status, interviewTime: latest.interviewTime, decision: latest.decision, introduced: applications.introducedAt,
     id: jobs.id, title: jobs.title, employer: employers.name, status: jobs.status,
     verified: employers.verifiedAt, approved: jobs.approvedAt, stage: applications.stage, date: applications.createdAt,
   }).from(applications)
@@ -49,7 +50,21 @@ async function ApplicationList() {
 
   if (!rows.length) return <p>You haven’t applied yet. <Link className="underline" href="/">Browse jobs</Link></p>
   const format = new Intl.DateTimeFormat("en-UG", { dateStyle: "medium", timeZone: "Africa/Kampala" })
-  return <ul className="divide-y rounded-xl border">
+  const counts = assessmentProgress(rows, new Date())
+  const time = new Intl.DateTimeFormat("en-UG", { dateStyle:"medium", timeStyle:"short", timeZone:"Africa/Kampala" })
+  return <>
+    <section className="space-y-3" aria-label="My assessment progress">
+      <h2 className="font-semibold">My assessment progress</h2>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {([["To start or finish", counts.action], ["Awaiting review", counts.waiting],
+          ["Upcoming interviews", counts.scheduled], ["Introduced", counts.introduced]] as const).map(([name, count]) =>
+          <div className="rounded-xl border bg-muted/20 p-3" key={name}>
+            <dt className="text-xs text-muted-foreground">{name}</dt>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums">{count}</dd>
+          </div>)}
+      </dl>
+    </section>
+    <ul className="divide-y rounded-xl border">
     {rows.map(row => <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 p-5">
       <div className="min-w-0 space-y-1 break-words">
         <h2 className="font-semibold">{row.status === "published" && row.approved && row.verified
@@ -57,6 +72,8 @@ async function ApplicationList() {
           : row.title}</h2>
         <p>{row.employer}</p>
         <p className="text-muted-foreground text-sm">Applied {format.format(row.date)}</p>
+        {row.interview === "scheduled" && row.interviewTime && row.verified && row.approved &&
+          <p className="text-sm font-medium">KORE interview · {time.format(row.interviewTime)} EAT</p>}
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Badge variant="secondary">{labels[row.stage]}</Badge>
@@ -72,5 +89,6 @@ async function ApplicationList() {
           </Link>}
       </div>
     </li>)}
-  </ul>
+    </ul>
+  </>
 }

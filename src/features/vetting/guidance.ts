@@ -25,6 +25,11 @@ export function questionFocus(question: Question): string {
 }
 
 export function candidateGuidance(question: Question): string[] {
+  if (question.sample) return [
+    "Use the supplied facts. If something is missing, explain your assumption and how you would check it.",
+    "Write the requested work in the answer box. Short steps, tables in plain text and bullet points are welcome.",
+    "Keep personal and confidential details out of the sample. You can also discuss it in a human interview.",
+  ]
   const focus = questionFocus(question)
   return [
     `Focus on ${focus} and one concrete situation; a formal job title or employer name is not required.`,
