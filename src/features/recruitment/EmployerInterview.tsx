@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import type { ApplicationStage, HiringEvent } from "@/drizzle/schema"
 import { ReviewForm } from "./ReviewForm"
+import { activeAppointment } from "./workflow"
 
 const stageLabels: Record<ApplicationStage, string> = {
   applied: "Submitted",
@@ -14,6 +15,8 @@ const stageLabels: Record<ApplicationStage, string> = {
 const kindLabels: Record<HiringEvent["kind"], string> = {
   schedule: "Interview scheduled",
   cancel: "Interview cancelled",
+  candidate_confirmed: "Candidate confirmed interview",
+  candidate_change_requested: "Candidate requested a change",
   interviewed: "Interview completed",
   hired: "Candidate hired",
   denied: "Candidate not selected",
@@ -82,7 +85,7 @@ function ActionForm({
   id: string
   candidateId: string
   version: number
-  action: HiringEvent["kind"]
+  action: keyof typeof buttons
   children: React.ReactNode
 }) {
   return <ReviewForm id={id}>
@@ -106,11 +109,9 @@ export function EmployerInterview({
   events: HiringEvent[]
 }) {
   const version = events[0]?.version ?? 0
-  const latestEvent = events[0]
-  const latestAppointment = latestEvent?.kind === "schedule" && latestEvent.scheduledAt != null
-    ? latestEvent
-    : null
-  const scheduledAt = latestAppointment?.scheduledAt ?? null
+  const scheduledAt = activeAppointment(events)
+  const latestAppointment = scheduledAt == null ? null : { scheduledAt, message: events.find(event =>
+    event.kind === "schedule" && event.scheduledAt?.getTime() === scheduledAt.getTime())?.message ?? "" }
   const appointmentHasStarted = scheduledAt != null && scheduledAt.getTime() <= new Date().getTime()
   const terminal = stage === "hired" || stage === "denied"
   const canSchedule = canManage && !terminal && stage !== "interviewed"
@@ -144,7 +145,7 @@ export function EmployerInterview({
           <span className="absolute -start-[1.6rem] mt-1 size-3 rounded-full border-2 border-background bg-primary" aria-hidden="true" />
           <p className="font-medium">{kindLabels[event.kind]}</p>
           <p className="text-xs text-muted-foreground">
-            {formatEAT(event.createdAt)} · Recorded by <span className="break-all">{event.actorId}</span>
+            {formatEAT(event.createdAt)} · Recorded by {event.kind.startsWith("candidate_") ? "candidate" : "employer"}
           </p>
           {event.scheduledAt != null && (
             <p className="text-sm">Scheduled for {formatEAT(event.scheduledAt)}</p>
@@ -173,7 +174,7 @@ export function EmployerInterview({
                   className={inputClass}
                 />
                 <span className="text-muted-foreground">
-                  Use Uganda time. Include the venue or meeting link in your instructions.
+                  Use Uganda time. Include the venue or meeting link in your instructions. The booking holds a 30-minute window for both people.
                 </span>
               </label>
               <CandidateMessage label="Appointment instructions for the candidate" defaultValue={latestAppointment?.message ?? ""} />

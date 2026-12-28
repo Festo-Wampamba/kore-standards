@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm"
 import { revalidateJobListingCache } from "@/features/jobListings/db/cache/jobListings"
 import { getJobListingApplicationIdTag, getJobListingApplicationJobListingTag } from "@/features/jobListingApplications/db/cache/jobListingApplications"
 import { actor, independent, reviewerIds } from "./access"
-import { changeCandidate, changeSchema, requestReview, verifyVacancy } from "./workflow"
+import { candidateBookingResponse, changeCandidate, changeSchema, requestReview, verifyVacancy } from "./workflow"
 
 export async function recruitmentAction(id: string, data: FormData) {
   const a = await actor()
@@ -30,12 +30,18 @@ export async function recruitmentAction(id: string, data: FormData) {
         !(await independent(org, change.reviewer)))) return "Choose an independent KORE reviewer."
     ok = await verifyVacancy(a, id, org, change)
   } else {
-    ok = await changeCandidate(a, id, change)
+    ok = change.action === "confirm" || change.action === "request_change"
+      ? await candidateBookingResponse(a, id, change)
+      : await changeCandidate(a, id, change)
+    if (!ok && change.action === "schedule") {
+      return "Could not book this time. Refresh the application and choose a free 30-minute period in Kampala time."
+    }
     if (ok) {
       updateTag(getJobListingApplicationIdTag({ jobListingId: id, userId: change.candidateId }))
       updateTag(getJobListingApplicationJobListingTag(id))
       revalidatePath("/applications")
       revalidatePath("/applications/" + id)
+      revalidatePath("/employer/talent")
     }
   }
   if (!ok) return unavailable

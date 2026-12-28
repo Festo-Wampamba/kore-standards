@@ -11,11 +11,21 @@ export type ShortlistItem = {
   stage: ApplicationStage
   rating: number | null
   scheduled: boolean
+  discovery?: {
+    vacancy: string
+    title: string
+    district: string | null
+    verified: boolean
+    recommended: boolean
+    introduced: number
+    appointment: number | null
+    needsChange: boolean
+  }
   content: ReactNode
 }
 
 type StageFilter = "all" | ApplicationStage | "scheduled"
-type SortOrder = "latest" | "rating" | "name"
+type SortOrder = "recommended" | "appointment" | "latest" | "rating" | "name"
 
 const stageLabels: Record<ApplicationStage, string> = {
   applied: "Applied",
@@ -36,12 +46,21 @@ export function Shortlist({ items }: { items: ShortlistItem[] }) {
   const id = useId()
   const [query, setQuery] = useState("")
   const [stage, setStage] = useState<StageFilter>("all")
-  const [sortOrder, setSortOrder] = useState<SortOrder>("latest")
+  const discovery = items.some(item => item.discovery)
+  const [sortOrder, setSortOrder] = useState<SortOrder>(discovery ? "recommended" : "latest")
+  const [vacancy, setVacancy] = useState("")
+  const [focus, setFocus] = useState("all")
+  const roles = new Map(items.flatMap(item => item.discovery
+    ? [[item.discovery.vacancy, item.discovery.title] as const] : []))
 
   const visibleItems = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase()
     const matches = items.filter(item => {
-      const matchesQuery = [item.name, ...item.skills].some(term => term.toLocaleLowerCase().includes(normalizedQuery))
+      const d = item.discovery
+      if (vacancy && d?.vacancy !== vacancy) return false
+      if ((focus === "verified" && !d?.verified) || (focus === "recommended" && !d?.recommended)
+        || (focus === "change" && !d?.needsChange)) return false
+      const matchesQuery = [item.name, d?.title ?? "", d?.district ?? "", ...item.skills].some(term => term.toLocaleLowerCase().includes(normalizedQuery))
       const matchesStage = stage === "all"
         || (stage === "scheduled" ? item.scheduled : item.stage === stage)
       return matchesQuery && matchesStage
@@ -49,21 +68,26 @@ export function Shortlist({ items }: { items: ShortlistItem[] }) {
 
     if (sortOrder === "name") return matches.sort((a,b) => a.name.localeCompare(b.name, "en-UG", { sensitivity: "base" }))
     if (sortOrder === "rating") return matches.sort((a,b) => (b.rating ?? -1) - (a.rating ?? -1))
+    if (sortOrder === "recommended") return matches.sort((a,b) =>
+      Number(b.discovery?.recommended) - Number(a.discovery?.recommended))
+    if (sortOrder === "appointment") return matches.sort((a,b) =>
+      (a.discovery?.appointment ?? Infinity) - (b.discovery?.appointment ?? Infinity))
+    if (discovery) return matches.sort((a,b) => (b.discovery?.introduced ?? 0) - (a.discovery?.introduced ?? 0))
     return matches
-  }, [items, query, stage, sortOrder])
+  }, [items, query, stage, sortOrder, vacancy, focus, discovery])
 
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-5">
       <div className="space-y-1">
-        <h2 id={`${id}-title`} className="text-xl font-semibold">KORE shortlist</h2>
+        <h2 id={`${id}-title`} className="text-xl font-semibold">{discovery ? "Talent profiles" : "KORE shortlist"}</h2>
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          {visibleItems.length} of {items.length} {items.length === 1 ? "candidate" : "candidates"} shown
+          {visibleItems.length} of {items.length} {discovery ? (items.length === 1 ? "introduction" : "introductions") : (items.length === 1 ? "candidate" : "candidates")} shown
         </p>
       </div>
 
-      <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,13rem)_minmax(10rem,13rem)]" role="group" aria-label="Shortlist filters">
+      <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-3" role="group" aria-label="Shortlist filters">
         <div className="space-y-2">
-          <label htmlFor={`${id}-search`} className="text-sm font-medium">Name or cover letter skill</label>
+          <label htmlFor={`${id}-search`} className="text-sm font-medium">{discovery ? "Name, skill, vacancy or district" : "Name or cover letter skill"}</label>
           <Input
             id={`${id}-search`}
             type="search"
@@ -93,11 +117,34 @@ export function Shortlist({ items }: { items: ShortlistItem[] }) {
             value={sortOrder}
             onChange={event => setSortOrder(event.target.value as SortOrder)}
           >
+            {discovery && <option value="recommended">Recommended first</option>}
+            {discovery && <option value="appointment">Interview date</option>}
             <option value="latest">Latest introduction</option>
             <option value="rating">Rating</option>
             <option value="name">Name</option>
           </select>
         </div>
+        {discovery && <>
+          <label className="min-w-0 space-y-2 text-sm font-medium">
+            <span className="block">Vacancy</span>
+            <select className={selectClassName} value={vacancy} onChange={e => setVacancy(e.target.value)}>
+              <option value="">All vacancies</option>
+              {[...roles].map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          <label className="min-w-0 space-y-2 text-sm font-medium">
+            <span className="block">Show profiles</span>
+            <select className={selectClassName} value={focus} onChange={e => setFocus(e.target.value)}>
+              <option value="all">All introductions</option>
+              <option value="verified">Review verified</option>
+              <option value="recommended">Recommended</option>
+              <option value="change">Time change requested</option>
+            </select>
+          </label>
+          <button type="button" className="self-end py-2 text-sm underline" onClick={() => {
+            setFocus("all"); setQuery(""); setStage("all"); setVacancy(""); setSortOrder("recommended")
+          }}>Reset filters</button>
+        </>}
       </div>
 
       {visibleItems.length === 0 ? (

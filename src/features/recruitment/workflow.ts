@@ -4,15 +4,20 @@ import { db } from "@/drizzle/db"
 import {
   JobListingTable as jobs, JobListingApplicationTable as applications,
   UserTable as users, OrganizationTable as orgs, ResumeFileTable as files,
-  HiringEventTable as events,
+  HiringEventTable as events, type HiringEvent,
 } from "@/drizzle/schema"
 import type { Actor } from "./access"
 import { z } from "zod"
+import { bookingConflict } from "./conflict"
 
 const note = z.string().trim().min(10).max(1500)
 const candidateId = z.string().min(1).max(255)
 const hiringFields = {
   candidateId, message: note,
+  version: z.string().regex(/^\d{1,9}$/).transform(Number),
+}
+const bookingFields = {
+  candidateId,
   version: z.string().regex(/^\d{1,9}$/).transform(Number),
 }
 const kampalaTime = z.iso.datetime({ local: true, precision: -1 })
@@ -27,6 +32,11 @@ export const changeSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("schedule"), ...hiringFields, scheduledAt: kampalaTime }),
   z.strictObject({ action: z.literal("cancel"), ...hiringFields }),
   z.strictObject({ action: z.enum(["interviewed", "hired", "denied"]), ...hiringFields, confirmed: z.literal("yes") }),
+  z.strictObject({
+    action: z.literal("confirm"), ...bookingFields,
+    message: note.optional().default("I confirm the scheduled interview appointment."),
+  }),
+  z.strictObject({ action: z.literal("request_change"), ...bookingFields, message: note }),
   z.object({ action: z.literal("rate"), candidateId, rating: z.union([z.number(), z.string().regex(/^[0-5]$/)]).transform(Number).pipe(z.number().int().min(0).max(5)) }),
 ])
 type Change = z.infer<typeof changeSchema>
@@ -107,6 +117,23 @@ export async function employerHistory(a: Actor, id: string) {
     .where(where).orderBy(desc(events.version))
 }
 
+/**
+ * Return the currently active employer appointment from a newest-first
+ * timeline. Candidate replies carry the appointment instant forward so the
+ * employer can still reschedule or cancel after either reply.
+ */
+export function activeAppointment(events: ReadonlyArray<Pick<HiringEvent, "kind" | "scheduledAt">>) {
+  for (const event of events) {
+    if (event.kind === "cancel" || event.kind === "interviewed" ||
+      event.kind === "hired" || event.kind === "denied") return null
+    if ((event.kind === "schedule" || event.kind === "candidate_confirmed" ||
+      event.kind === "candidate_change_requested") && event.scheduledAt) {
+      return event.scheduledAt
+    }
+  }
+  return null
+}
+
 // Project only candidate-visible fields. The page supplies the signed-in Clerk user ID.
 export async function candidateUpdates(userId: string, jobId?: string) {
   return db.select({
@@ -118,7 +145,48 @@ export async function candidateUpdates(userId: string, jobId?: string) {
     .orderBy(desc(events.version))
 }
 
+type CandidateBookingChange = Extract<Change, { action: "confirm" | "request_change" }>
+
+/**
+ * Append a candidate's response to the latest employer appointment. The
+ * application row is locked before reading the latest event, so two browser
+ * tabs cannot both confirm or request a change for the same version.
+ */
+export async function candidateBookingResponse(a: Actor, id: string, change: CandidateBookingChange) {
+  if (a.userId !== change.candidateId) return false
+  const key = and(eq(applications.jobListingId, id), eq(applications.userId, change.candidateId))
+  return db.transaction(async tx => {
+    const [row] = await tx.select({ introducedAt: applications.introducedAt }).from(applications)
+      .innerJoin(jobs, eq(jobs.id, applications.jobListingId))
+      .innerJoin(orgs, eq(orgs.id, jobs.organizationId))
+      .where(and(key, eq(applications.stage, "interested"), isNotNull(applications.introducedAt), isNotNull(jobs.approvedAt),
+        isNotNull(orgs.verifiedAt))).for("update", { of: applications })
+    if (!row) return false
+    const history = await tx.select().from(events)
+      .where(and(eq(events.jobListingId, id), eq(events.userId, change.candidateId)))
+      .orderBy(desc(events.version))
+    const last = history[0]
+    if (!last || last.version !== change.version || last.kind !== "schedule") return false
+    const appointment = activeAppointment(history)
+    if (!appointment || appointment.getTime() <= Date.now()) return false
+    await tx.insert(events).values({
+      jobListingId: id,
+      userId: change.candidateId,
+      version: change.version + 1,
+      actorId: a.userId,
+      kind: change.action === "confirm" ? "candidate_confirmed" : "candidate_change_requested",
+      scheduledAt: appointment,
+      message: change.message,
+    })
+    return true
+  })
+}
+
+
 export async function changeCandidate(a: Actor, id: string, change: Extract<Change, { candidateId: string }>) {
+  // Candidate replies use candidateBookingResponse, which has a different
+  // identity boundary. Never let this employer-only primitive accept them.
+  if (change.action === "confirm" || change.action === "request_change") return false
   const where = scopeWhere(a, id, "employer")
   if (!where || (change.action === "rate" ? !a.rate : !a.stage)) return false
   const key = and(eq(applications.jobListingId, id), eq(applications.userId, change.candidateId))
@@ -133,14 +201,16 @@ export async function changeCandidate(a: Actor, id: string, change: Extract<Chan
       return true
     }
     if (row.stage === "hired" || row.stage === "denied") return false
-    const [last] = await tx.select().from(events)
+    const history = await tx.select().from(events)
       .where(and(eq(events.jobListingId,id), eq(events.userId,change.candidateId)))
-      .orderBy(desc(events.version)).limit(1)
+      .orderBy(desc(events.version))
+    const last = history[0]
     if ((last?.version ?? 0) !== change.version) return false
     const kind = change.action
-    const appointment = last?.kind === "schedule" ? last.scheduledAt : null
+    const appointment = activeAppointment(history)
     const scheduledAt = kind === "schedule" ? change.scheduledAt : null
     if (kind === "schedule" && (row.stage === "interviewed" || !scheduledAt || scheduledAt.getTime() <= Date.now())) return false
+    if (kind === "schedule" && scheduledAt && await bookingConflict(tx, a.userId, change.candidateId, id, scheduledAt)) return false
     if (kind === "cancel" && !appointment) return false
     if (kind === "interviewed" && (!appointment || appointment.getTime() > Date.now())) return false
     if (kind === "hired" && row.stage !== "interviewed") return false

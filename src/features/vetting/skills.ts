@@ -2,7 +2,7 @@
 const topics = [
   { terms: ["Excel", "Google Sheets", "Power BI", "SQL", "Stata", "SPSS", "Data analysis|data analytics", "DHIS2", "KoboToolbox|kobo toolbox"],
     exercise: "Use sample district figures to spot a discrepancy. Explain the checks you ran before reporting the result." },
-  { terms: ["Accounting|accountant|bookkeeping", "QuickBooks", "Tally ERP|tallyprime", "Payroll", "Reconciliation|reconciliations", "Mobile money", "SACCO operations", "Tax compliance", "Auditing"],
+  { terms: ["Accounting|accountant|bookkeeping", "QuickBooks", "Tally ERP|tallyprime", "Payroll", "Reconciliation|reconciliations|reconcile|reconciled|reconciling", "Mobile money", "SACCO operations", "Tax compliance", "Auditing"],
     exercise: "Walk through a UGX transaction that did not balance. Describe what you checked, corrected and documented." },
   { terms: ["JavaScript|JS", "TypeScript", "React|react.js|reactjs", "Next.js|nextjs", "Node.js|nodejs", "Python", "Java", "PostgreSQL|postgres", "Docker", "Git", "Cybersecurity|cyber security", "Software testing"],
     exercise: "Choose a feature you delivered. Explain one failure, how you reproduced it and how you verified the fix." },

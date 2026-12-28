@@ -78,7 +78,8 @@ async function ApplicationList() {
       <div className="flex flex-wrap items-center gap-3">
         <Badge variant="secondary">{labels[row.stage]}</Badge>
         {row.introduced ? <Link className="text-sm font-medium underline underline-offset-4" href={`/applications/${row.id}`}>
-          {row.appointment ? "Employer interview · " + row.appointment.toLocaleString("en-UG", {
+          {row.appointment ? (row.update === "candidate_confirmed" ? "Confirmed · " :
+            row.update === "candidate_change_requested" ? "Change requested · " : "Employer interview · ") + row.appointment.toLocaleString("en-UG", {
             dateStyle:"medium", timeStyle:"short", timeZone:"Africa/Kampala",
           }) + " EAT" : row.update === "cancel" ? "Interview cancelled" : row.update ? "Employer feedback" : "View introduction"}
         </Link> : row.approved && row.verified && (row.interview || row.stage === "applied") &&

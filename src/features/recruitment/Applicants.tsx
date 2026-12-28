@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { skillMentions } from "../vetting/skills"
 import { ReviewerPanel } from "../vetting/ReviewerPanel"
 import { Button } from "@/components/ui/button"
@@ -32,7 +33,10 @@ export async function EmployerReview({ job }: { job: Job }) {
           <Button name="action" value="request">Request verification</Button>
         </ReviewForm>}
       </>}
-    {job.approvedAt && (a.stage || a.rate) && <Applicants id={job.id} a={a} scope="employer" />}
+    {job.approvedAt && (a.stage || a.rate) && <>
+      <Link className="inline-block text-sm font-medium underline" href="/employer/talent">Discover talent across your vacancies</Link>
+      <Applicants id={job.id} a={a} scope="employer" />
+    </>}
   </section>
 }
 
@@ -54,7 +58,7 @@ export async function Applicants({ id, a, scope, visibleIds }: { id: string, a: 
     const content = <article id={review ? `case-${id}-${row.userId}` : undefined} className="scroll-mt-5 target:ring-2 target:ring-primary min-w-0 space-y-4 rounded-lg border p-4" key={row.userId}>
       <div className="flex flex-wrap items-center gap-3">
         <h4 className="font-medium">{row.name}</h4>
-        <Badge variant="secondary">{events[0]?.kind === "schedule" ? "Interview scheduled" : stages[row.stage]}</Badge>
+        <Badge variant="secondary">{events[0]?.kind === "candidate_confirmed" ? "Interview confirmed" : events[0]?.kind === "candidate_change_requested" ? "Time change requested" : events[0]?.scheduledAt ? "Interview scheduled" : stages[row.stage]}</Badge>
         <span className="text-sm">{row.rating ? "★ " + row.rating + "/5" : "Unrated"}</span>
         <span className="text-muted-foreground text-sm">Applied {row.date.toLocaleDateString("en-UG", { timeZone: "Africa/Kampala" })}</span>
       </div>
@@ -80,7 +84,7 @@ export async function Applicants({ id, a, scope, visibleIds }: { id: string, a: 
         </ReviewForm>}
       </>}
     </article>
-    return {id:row.userId, skills, name:row.name, rating:row.rating, stage:row.stage, scheduled:events[0]?.kind === "schedule", content}
+    return {id:row.userId, skills, name:row.name, rating:row.rating, stage:row.stage, scheduled:!!events[0]?.scheduledAt, content}
   })
   return <div className="space-y-4">
     {(review || !items.length) && <h3 className="font-semibold">{review ? "Awaiting review" : "KORE shortlist"} ({rows.length})</h3>}

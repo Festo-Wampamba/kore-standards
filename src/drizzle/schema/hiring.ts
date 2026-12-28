@@ -2,7 +2,13 @@ import { foreignKey, integer, pgTable, primaryKey, text, timestamp, uuid, varcha
 import { createdAt } from "../schemaHelpers"
 import { JobListingApplicationTable as applications } from "./jobListingApplication"
 
-export const hiringKinds = ["schedule", "cancel", "interviewed", "hired", "denied"] as const
+// Booking replies stay in the same append-only varchar timeline as employer
+// changes.  Keeping them as event kinds means old rows need no migration and
+// both sides can use the existing per-application version lock.
+export const hiringKinds = [
+  "schedule", "cancel", "candidate_confirmed", "candidate_change_requested",
+  "interviewed", "hired", "denied",
+] as const
 
 export const HiringEventTable = pgTable("hiring_events", {
   jobListingId: uuid().notNull(),

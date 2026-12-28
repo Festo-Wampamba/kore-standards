@@ -109,3 +109,24 @@ Run the isolated rehearsal above to verify that the pending case stays on the
 assigned desk, the introduction leaves it and the Wakiso report counts one
 pending and one reviewed application. The synthetic actors exercise database
 workflows without changing staff appointments or Clerk settings.
+
+## Phase 8.3 — Employer discovery and interview booking
+
+Open **Talent discovery** at `/employer/talent` with an active verified organization
+and permission to rate or manage applicants. Search the organization's
+introductions by vacancy, district or skill. Each profile belongs to one
+approved vacancy. A verified review means the assigned reviewer recorded an
+advance decision after a scheduled assessment. It does not certify identity
+or every skill on the CV.
+
+Recommendations explain shared skills from the vacancy and submitted cover
+letter. Local embeddings can suggest related terms. If unavailable, explicit
+matches still work. Check the submitted evidence before deciding. Profiles
+without matches remain available. Private assessment notes stay with KORE.
+
+Recruiters with stage permissions can propose a 30-minute appointment in
+Kampala time. Candidates can confirm or request another time from Applications.
+A change request keeps the slot until the employer reschedules or cancels.
+Updates are in-app only. The rehearsal above checks the Entebbe introduction,
+recommendation, time change and confirmation. Run `pnpm test:db` for concurrent
+bookings, organization isolation and stale responses.

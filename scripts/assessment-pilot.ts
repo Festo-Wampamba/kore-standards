@@ -1,3 +1,5 @@
+import { discoverTalent } from "@/features/recruitment/discovery"
+import { changeCandidate, candidateBookingResponse, candidateUpdates } from "@/features/recruitment/workflow"
 // Run only via assessment-pilot.sh against its disposable, network-isolated Postgres.
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
@@ -118,6 +120,24 @@ async function simulate() {
   assert.equal(report.districts[0].district, "Wakiso")
   assert.ok(!JSON.stringify(report).includes(writtenId))
   console.log("Reviewer assignment, reassessment and Wakiso intelligence confirmed")
+  const [profile, extra] = await discoverTalent(employer)
+  assert.ok(profile?.verified, "Reviewed introduction should be verified")
+  assert.ok(profile.match.matched.includes("Reconciliation"), "Reconcile should match reconciliation")
+  assert.equal(extra, undefined)
+  assert.equal(profile.userId, writtenId)
+  assert.ok(!("answers" in profile || "evidence" in profile || "reviewNote" in profile))
+  const invitation = { action:"schedule", version:0, candidateId:writtenId,
+    message:"Meet the synthetic interview panel in Entebbe.", scheduledAt:new Date(Date.now()+86400000) } as const
+  assert.ok(await changeCandidate(employer,jobId,invitation))
+  const candidate = { ...verifier, userId:writtenId, verifier:false }
+  assert.ok(await candidateBookingResponse(candidate,jobId,{action:"request_change",version:1,candidateId:writtenId,
+    message:"Could we meet one hour later?"}))
+  assert.ok(await changeCandidate(employer,jobId,{...invitation,version:2,scheduledAt:new Date(invitation.scheduledAt.getTime()+3600000)}))
+  assert.ok(await candidateBookingResponse(candidate,jobId,{action:"confirm",version:3,candidateId:writtenId,
+    message:"I confirm this new time."}))
+  assert.equal((await candidateUpdates(writtenId,jobId))[0].kind,"candidate_confirmed")
+  assert.equal((await discoverTalent(employer))[0].events[0].kind,"candidate_confirmed")
+  console.log("Verified introduction, recommendation, time change and confirmation passed")
   const list = await shortlist()
   assert.deepEqual(list.map(c => c.userId), [writtenId])
   assert.ok(["answers", "responses", "reason", "feedback", "evidence"].every(k => !(k in list[0])))

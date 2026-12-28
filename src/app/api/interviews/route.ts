@@ -50,6 +50,7 @@ export async function POST(request: Request) {
     revalidatePath("/review")
     revalidatePath("/applications")
     revalidatePath("/applications/" + input.jobId)
+    revalidatePath("/employer/talent")
     revalidatePath("/employer/job-listings/" + input.jobId)
     return reply({ ok: true })
   } catch {

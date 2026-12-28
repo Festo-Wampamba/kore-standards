@@ -1,7 +1,11 @@
 import { candidateUpdates } from "./workflow"
+import { BookingResponse } from "./BookingResponse"
 
 const labels = {
-  schedule: "Interview scheduled", cancel: "Interview cancelled", interviewed: "Interview feedback",
+  schedule: "Interview scheduled", cancel: "Interview cancelled",
+  candidate_confirmed: "Interview confirmed by you",
+  candidate_change_requested: "Change requested",
+  interviewed: "Interview feedback",
   hired: "Hired", denied: "Not selected",
 }
 const format = new Intl.DateTimeFormat("en-UG", {
@@ -25,6 +29,8 @@ export async function CandidateUpdates({ userId, jobId, employer }: {
   return <section aria-label="Employer updates" className="space-y-4 rounded-xl border p-5">
     <h2 className="text-lg font-semibold">Updates from {employer}</h2>
     {latest ? <ul>{entry(latest)}</ul> : <p>KORE introduced you to this employer. Check here for interview details and feedback.</p>}
+    {latest?.kind === "schedule" && latest.scheduledAt && latest.scheduledAt.getTime() > new Date().getTime() &&
+      <BookingResponse jobId={jobId} candidateId={userId} version={latest.version} scheduledAt={latest.scheduledAt} />}
     {past.length > 0 && <details>
       <summary className="cursor-pointer text-sm">Previous updates ({past.length})</summary>
       <ol className="mt-3 space-y-4 text-sm">{past.map(entry)}</ol>
