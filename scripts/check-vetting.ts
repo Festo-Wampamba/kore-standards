@@ -15,21 +15,39 @@ export function calibrate(input: unknown) {
   const { cases, roleVersion } = pilot.parse(input)
   const score = (points: number[]) => scoreCard(points.map(points => ({points, evidence:""}))).score
   const gaps = [0,0,0]
+  const criteria = ["Practical judgement", "Evidence of experience", "Context and collaboration"]
+    .map(criterion => ({ criterion, exactAgreements: 0, firstHigher: 0, secondHigher: 0,
+      twoPointGapCases: [] as number[] }))
+  const discussion: { caseNumber: number; splitAt: number[]; bothDifferFromPanelAt: number[] }[] = []
   const thresholds = [80,85].map(percent => ({percent, reviewerDisagreements:0,
     firstBelowDespitePanelAdvance:0, firstAboveOrEqualDespitePanelHold:0,
     secondBelowDespitePanelAdvance:0, secondAboveOrEqualDespitePanelHold:0}))
-  for (const {first,second,panelAdvance} of cases) {
-    first.forEach((value,i) => gaps[i] += Math.abs(value-second[i]))
+  for (const [index, {first,second,panelAdvance}] of cases.entries()) {
+    const caseNumber = index + 1
+    const splitAt: number[] = [], bothDifferFromPanelAt: number[] = []
+    first.forEach((value,i) => {
+      const delta = value - second[i]
+      gaps[i] += Math.abs(delta)
+      if (!delta) criteria[i].exactAgreements++
+      else if (delta > 0) criteria[i].firstHigher++
+      else criteria[i].secondHigher++
+      if (Math.abs(delta) >= 2) criteria[i].twoPointGapCases.push(caseNumber)
+    })
     const a = score(first), b = score(second)
     for (const row of thresholds) {
-      if ((a >= row.percent) !== (b >= row.percent)) row.reviewerDisagreements++
+      if ((a >= row.percent) !== (b >= row.percent)) {
+        row.reviewerDisagreements++
+        splitAt.push(row.percent)
+      } else if ((a >= row.percent) !== panelAdvance) bothDifferFromPanelAt.push(row.percent)
       if (b < row.percent && panelAdvance) row.secondBelowDespitePanelAdvance++
       if (b >= row.percent && !panelAdvance) row.secondAboveOrEqualDespitePanelHold++
       if (a < row.percent && panelAdvance) row.firstBelowDespitePanelAdvance++
       if (a >= row.percent && !panelAdvance) row.firstAboveOrEqualDespitePanelHold++
     }
+    if (splitAt.length || bothDifferFromPanelAt.length) discussion.push({ caseNumber, splitAt, bothDifferFromPanelAt })
   }
-  return {roleVersion, count:cases.length, panelAdvances:cases.filter(c => c.panelAdvance).length, meanAbsolutePointGap:gaps.map(n=>n/cases.length), thresholds}
+  return {roleVersion, count:cases.length, panelAdvances:cases.filter(c => c.panelAdvance).length,
+    meanAbsolutePointGap:gaps.map(n=>n/cases.length), thresholds, criteria, discussion}
 }
 
 if (process.argv[1]?.endsWith("/check-vetting.ts")) {

@@ -22,3 +22,57 @@ For practitioner calibration, use anonymized paired ratings for one approved rol
 No new database migration, public signup, identity cutover or external inference service is required. Older interview consents remain valid for manual review and do not enable passage retrieval. The guide requires a new written submission under kore-consent-v2. Preserve Clerk and ZITADEL access. The assigned reviewer and verifier workflows currently use Clerk.
 
 Before real interviews, obtain approved consent and retention language, designate independent staff, validate role rubrics with Ugandan practitioners, and test accessibility, intermittent connections and reviewer agreement. Synthetic search fixtures do not establish field accuracy.
+
+## Phase 8.1 — synthetic rehearsal
+
+Run the assessment on the Docker host using the image ID of a built KORE runtime.
+The script starts disposable PostgreSQL 16 with no external network, shares only
+its loopback network with the runner, mounts the test script read-only and stops
+PostgreSQL on exit. It uses synthetic actors directly in the application workflows.
+It does not log into Clerk, run a video call or exercise the hosted reviewer UI.
+
+```sh
+bash scripts/assessment-pilot.sh "$(docker inspect -f '{{.Image}}' "$KORE_WEB_CONTAINER")"
+pnpm exec tsx scripts/check-vetting.ts < tests/fixtures/uganda-calibration-kore-practical-v2.json
+pnpm exec tsx --test tests/calibration81.test.ts
+```
+
+On the staging VPS, runtime 298c19b passed a hybrid junior accountant exercise
+in Entebbe, Wakiso district, at UGX 2,000,000 monthly. A verifier approved the
+vacancy and assigned a separate reviewer. The written path retrieved three
+source-bound excerpts with local MiniLM. The scripted reviewer advanced that
+case (10/12, 83%). The human-only case (5/12, 42%) stayed private after
+decline and entered reassessment. Both paths rejected early and duplicate
+decisions. The employer saw only the introduction. The fixture simulates the
+interview appointment and decision, with no real interviews or CV uploads.
+
+### Reviewer exercise
+
+The separate fixture has 12 invented pairs of scores and six simulated panel
+advances. Keep case order fixed because the report uses one-based row numbers.
+Do not use these numbers to estimate field accuracy or choose a hiring threshold.
+
+| Criterion | Identical scores | Mean absolute difference (0–4 scale) |
+| --- | ---: | ---: |
+| Practical judgement | 8/12 | 0.33 |
+| Evidence of experience | 3/12 | 0.75 |
+| Context and collaboration | 8/12 | 0.33 |
+
+1. Have reviewers independently score the same example. “I used Excel” alone
+   gives little evidence. Ask how they matched mobile money receipts, who
+   checked exceptions and how they measured a change from ten duplicates to
+   eight. Accept savings group and informal work on equal terms.
+2. Compare the two scores against the rubric before showing the panel label.
+   Discuss case 5 (split at 80%, both below 85% despite panel advance),
+   case 11 (split at both references) and case 9 (both above both references
+   despite panel hold). Check the panel rationale too. The fixture provides
+   labels only, so reviewers should not infer why the panel decided.
+3. Examine twoPointGapCases even when total scores agree. Clarify the weakest
+   criterion, then independently rescore a fresh set for the same role version.
+   Keep initial and repeat results separate. Never change scores to meet a quota.
+
+At 80% the effective minimum is 10/12 (83%) and the two ratings crossed the
+reference differently in four cases. At 85% the minimum is 11/12 (92%) with
+three splits. The second rater fell below that higher reference in all six
+panel advances. Keep both references advisory. Human sign-off still requires
+independent practitioners and a separate hosted staff account walkthrough.

@@ -1,0 +1,17 @@
+{
+  "roleVersion": "kore-practical-v2",
+  "cases": [
+    { "first": [4, 3, 4], "second": [3, 3, 4], "panelAdvance": true },
+    { "first": [3, 4, 3], "second": [3, 3, 4], "panelAdvance": true },
+    { "first": [4, 4, 3], "second": [4, 3, 4], "panelAdvance": false },
+    { "first": [2, 2, 2], "second": [2, 3, 2], "panelAdvance": false },
+    { "first": [4, 3, 3], "second": [3, 3, 3], "panelAdvance": true },
+    { "first": [4, 4, 3], "second": [4, 3, 3], "panelAdvance": true },
+    { "first": [4, 3, 3], "second": [3, 3, 3], "panelAdvance": false },
+    { "first": [3, 2, 2], "second": [2, 3, 2], "panelAdvance": false },
+    { "first": [4, 4, 4], "second": [4, 3, 4], "panelAdvance": false },
+    { "first": [3, 2, 3], "second": [3, 3, 2], "panelAdvance": true },
+    { "first": [4, 4, 3], "second": [4, 3, 2], "panelAdvance": false },
+    { "first": [4, 4, 2], "second": [4, 3, 2], "panelAdvance": true }
+  ]
+}
