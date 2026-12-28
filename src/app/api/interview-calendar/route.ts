@@ -1,8 +1,6 @@
 import { actor } from "@/features/recruitment/access"
 import { buildInterviewCalendar, interviewCalendarBooking } from "@/features/recruitment/calendar"
 
-export const runtime = "nodejs"
-
 function reply(body: string, status: number, headers: Record<string, string> = {}) {
   return new Response(body, { status, headers: {
     "Cache-Control": "private, no-store",
