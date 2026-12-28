@@ -124,7 +124,7 @@ test("rejects infected and malformed scanner responses without exposing scanner 
       assert.equal(result.ok, false)
       if (!result.ok) {
         assert.equal(result.reason, "infected")
-        assert.equal(result.message, "The résumé was rejected by the security scanner. Please upload a different PDF.")
+        assert.equal(result.message, "The CV was rejected by the security scanner. Please upload a different PDF.")
         assert.doesNotMatch(result.message, /Eicar|Signature/i)
       }
     },

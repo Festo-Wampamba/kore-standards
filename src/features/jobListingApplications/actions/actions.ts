@@ -21,7 +21,7 @@ export async function createJobListingApplication(
   const ids = { jobListingId, userId }
   const result = await insertJobListingApplication({ ...ids, ...parsed.data })
   if (result === "unavailable") {
-    return { error: true, message: "A résumé and a published listing are required." }
+    return { error: true, message: "A CV and a published listing are required." }
   }
   updateTag(getJobListingApplicationIdTag(ids))
   updateTag(getJobListingApplicationJobListingTag(jobListingId))

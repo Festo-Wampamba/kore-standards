@@ -1,3 +1,4 @@
+import Image from "next/image"
 import {
   Sidebar,
   SidebarContent,
@@ -26,9 +27,9 @@ export  function AppSidebar({
 <SidebarProvider className="overflow-y-hidden">
       <AppSidebarClient>
         <Sidebar collapsible="icon" className="overflow-hidden">
-          <SidebarHeader className="flex-row">
+          <SidebarHeader className="flex-row items-center">
             <SidebarTrigger />
-            <span className="text-xl text-nowrap">KORE Jobs</span>
+            <span className="inline-flex items-center gap-2 whitespace-nowrap text-base font-semibold group-data-[collapsible=icon]:hidden"><Image src="/kore.svg" alt="" width={26} height={26} />KORE Standards</span>
           </SidebarHeader>
           <SidebarContent>{content}</SidebarContent>
           <SignedIn>

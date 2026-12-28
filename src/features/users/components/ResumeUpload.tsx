@@ -38,7 +38,7 @@ export function ResumeUpload({ hasResume, returnTo }: ResumeUploadProps) {
     }
     if (nextFile.size > maxResumeBytes) {
       setFile(null)
-      setError("The résumé must be 8 MiB or smaller.")
+      setError("The CV must be 8 MiB or smaller.")
       if (inputRef.current != null) inputRef.current.value = ""
       return
     }
@@ -79,7 +79,7 @@ export function ResumeUpload({ hasResume, returnTo }: ResumeUploadProps) {
         throw new Error(
           typeof result?.error === "string"
             ? result.error
-            : "The résumé could not be uploaded. Try again."
+            : "The CV could not be uploaded. Try again."
         )
       }
 
@@ -92,7 +92,7 @@ export function ResumeUpload({ hasResume, returnTo }: ResumeUploadProps) {
       setError(
         uploadError instanceof Error
           ? uploadError.message
-          : "The résumé could not be uploaded. Try again."
+          : "The CV could not be uploaded. Try again."
       )
     } finally {
       setIsUploading(false)
@@ -131,7 +131,7 @@ export function ResumeUpload({ hasResume, returnTo }: ResumeUploadProps) {
         >
           <UploadCloudIcon className="size-8 text-muted-foreground" aria-hidden="true" />
           <span className="font-medium">
-            {hasResume ? "Drop a replacement résumé here or browse" : "Drop your résumé here or browse"}
+            {hasResume ? "Drop a replacement CV here or browse" : "Drop your CV here or browse"}
           </span>
           <span id="resume-file-help" className="text-sm text-muted-foreground">
             PDF files only, up to 8 MiB
@@ -157,7 +157,7 @@ export function ResumeUpload({ hasResume, returnTo }: ResumeUploadProps) {
         </p>
       )}
 
-      {saved && <p role="status" className="text-sm">Résumé saved. Previous applications keep their original copy.</p>}
+      {saved && <p role="status" className="text-sm">CV saved. Previous applications keep their original copy.</p>}
 
       {error != null && (
         <p id="resume-file-error" className="text-sm text-destructive" role="alert">
@@ -166,7 +166,7 @@ export function ResumeUpload({ hasResume, returnTo }: ResumeUploadProps) {
       )}
 
       <Button type="submit" disabled={file == null || isUploading}>
-        {isUploading ? "Uploading…" : hasResume ? "Replace résumé" : "Upload résumé"}
+        {isUploading ? "Uploading…" : hasResume ? "Replace CV" : "Upload CV"}
       </Button>
     </form>
   )

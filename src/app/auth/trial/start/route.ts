@@ -1,4 +1,4 @@
-import { auth } from "@/services/identity/session"
+import { auth, getTrialSession } from "@/services/identity/session"
 import { beginLogin } from "@/services/identity/oidc"
 import { cookieOptions, flowCookie, registrationEnabled, staging, trialEnabled } from "@/services/identity/policy"
 import { connection, NextResponse } from "next/server"
@@ -6,7 +6,8 @@ import { connection, NextResponse } from "next/server"
 export async function GET(request: Request) {
   await connection()
   if (!trialEnabled()) return new Response(null, { status: 404 })
-  if ((await auth()).userId) return NextResponse.redirect(staging + "/")
+  if (await getTrialSession()) return NextResponse.redirect(staging + "/auth/trial/organizations")
+  if ((await auth()).userId) return NextResponse.redirect(staging + "/sign-in?trial=switch")
   if (request.headers.get("sec-fetch-site") === "cross-site") return new Response(null, { status: 403 })
   try {
     const intent = new URL(request.url).searchParams.get("intent")

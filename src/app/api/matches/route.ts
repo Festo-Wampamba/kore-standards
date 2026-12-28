@@ -12,5 +12,5 @@ export async function POST(request: Request) {
   const parsed = searchInput.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return reply({ error: "Describe the job in 2–600 characters." }, 400)
   const result = await findMatches(userId, parsed.data)
-  return result ? reply(result) : reply({ error: "Create your résumé summary in My résumé first." }, 409)
+  return result ? reply(result) : reply({ error: "Open My CV and create a summary first." }, 409)
 }

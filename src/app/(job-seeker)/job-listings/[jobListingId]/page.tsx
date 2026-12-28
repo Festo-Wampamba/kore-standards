@@ -217,12 +217,12 @@ async function ApplyButton({ jobListingId }: { jobListingId: string }) {
           <Button>Apply</Button>
         </PopoverTrigger>
         <PopoverContent className="flex flex-col gap-2">
-          This job requires a résumé before you can apply.
+          This job requires a CV before you can apply.
           <Button asChild>
             <Link
               href={`/user-settings/resume?jobListingId=${encodeURIComponent(jobListingId)}`}
             >
-              Upload résumé
+              Upload CV
             </Link>
           </Button>
         </PopoverContent>

@@ -1,3 +1,4 @@
+import Image from "next/image"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
@@ -42,9 +43,7 @@ export default function AdminPage(props: AdminPageProps) {
         <aside className="hidden w-64 shrink-0 border-r border-white/10 bg-[#091820] lg:flex lg:flex-col">
           <div className="border-b border-white/10 px-6 py-6">
             <Link href="/admin" className="group inline-flex items-center gap-3" aria-label="KORE admin home">
-              <span className="grid size-10 place-items-center rounded-2xl bg-emerald-400 text-sm font-black tracking-tight text-[#062019] shadow-[0_0_30px_rgba(52,211,153,0.18)]">
-                K
-              </span>
+              <Image src="/kore.svg" alt="" width={40} height={40} />
               <span>
                 <span className="block text-sm font-semibold tracking-[0.2em] text-white">KORE</span>
                 <span className="block text-xs text-slate-400">Central admin</span>

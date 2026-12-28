@@ -16,9 +16,9 @@ function error(status: number, message: string) {
 
 export async function GET() {
   const { userId } = await auth()
-  if (!userId) return error(401, "Sign in to download your résumé.")
+  if (!userId) return error(401, "Sign in to download your CV.")
   const content = await getResume(userId)
-  if (!content) return error(404, "No résumé available.")
+  if (!content) return error(404, "No CV available.")
   return new Response(new Uint8Array(content), { headers: {
     "Content-Type": "application/pdf",
     "Content-Disposition": 'attachment; filename="resume.pdf"',
@@ -29,9 +29,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const { userId } = await auth()
-  if (!userId) return error(401, "Sign in to upload a résumé.")
+  if (!userId) return error(401, "Sign in to upload a CV.")
   if (!sameOrigin(request)) {
-    return error(403, "Upload your résumé from the KORE settings page.")
+    return error(403, "Upload your CV from the KORE settings page.")
   }
   const content = await readResumePdf(request)
   if (!content) return error(400, "Choose a valid PDF up to 8 MB.")
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     })
   } catch {
     // Drizzle errors may include bound parameters containing the document.
-    return error(503, "Could not save your résumé. Please try again.")
+    return error(503, "Could not save your CV. Please try again.")
   }
   revalidateTag(getUserResumeIdTag(userId), { expire: 0 })
   return Response.json({ ok: true })

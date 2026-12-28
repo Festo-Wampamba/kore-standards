@@ -10,7 +10,7 @@ export function TrialMenu({ name, organization }: { name: string; organization?:
   const items = organization
     ? [{ href: "/employer/user-settings", label: "Employer settings", icon: Bell },
        { href: "/employer/pricing", label: "Plan and usage", icon: ChartNoAxesColumn }]
-    : [{ href: "/user-settings/resume", label: "My résumé", icon: FileText },
+    : [{ href: "/user-settings/resume", label: "My CV", icon: FileText },
        { href: "/user-settings/notifications", label: "Notifications", icon: Bell }]
   const Icon = organization ? Building2 : UserRound
   return <DropdownMenu>

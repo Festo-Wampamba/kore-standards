@@ -40,10 +40,10 @@ export function MatchForm({ ready }: { ready: boolean }) {
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={busy || query.trim().length < 2}><SearchIcon />Search jobs</Button>
         {ready ? <Button type="button" variant="outline" disabled={busy} onClick={() => search(true)}>
-          <FileTextIcon />Match my résumé
-        </Button> : <Link href="/user-settings/resume" className="text-sm underline">Set up résumé matching</Link>}
+          <FileTextIcon />Match my CV
+        </Button> : <Link href="/user-settings/resume" className="text-sm underline">Set up CV matching</Link>}
       </div>
-      <p className="text-muted-foreground text-xs">Processed on KORE’s server. Résumé matching skips jobs you’ve already applied for.</p>
+      <p className="text-muted-foreground text-xs">Processed on KORE’s server. CV matching skips jobs you’ve already applied for.</p>
     </form>
     <section aria-live="polite" aria-busy={busy} className="space-y-4">
       {busy && <p>Finding relevant vacancies…</p>}

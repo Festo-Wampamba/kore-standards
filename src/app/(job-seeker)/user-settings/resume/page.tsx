@@ -35,25 +35,25 @@ async function ResumeSettings({ searchParams }: ResumePageProps) {
     <main className="mx-auto w-full max-w-3xl space-y-6 p-5 md:p-10">
       <Card>
         <CardHeader>
-          <CardTitle>Résumé</CardTitle>
+          <CardTitle>CV</CardTitle>
           <CardDescription>
-            Upload a PDF résumé to use when applying for jobs. You can replace it at any time.
+            Upload a PDF CV to use when applying for jobs. You can replace it at any time.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {resume != null ? (
             <div className="space-y-2 rounded-md border bg-muted/30 p-4">
-              <p className="font-medium">Current résumé uploaded</p>
+              <p className="font-medium">Current CV uploaded</p>
               <p className="text-sm text-muted-foreground">
                 Last updated {resume.updatedAt.toLocaleDateString("en-UG", { timeZone: "Africa/Kampala" })}
               </p>
               <Button variant="outline" asChild>
-                <a href="/api/resume">Download current résumé</a>
+                <a href="/api/resume">Download current CV</a>
               </Button>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              You do not have a résumé uploaded yet.
+              You do not have a CV uploaded yet.
             </p>
           )}
 

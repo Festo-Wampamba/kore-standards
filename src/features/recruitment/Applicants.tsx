@@ -58,8 +58,8 @@ export async function Applicants({ id, a, scope }: { id: string, a: Actor, scope
       <p className="break-all text-sm">{row.email}</p>
       {row.letter && <details><summary className="cursor-pointer">Cover letter</summary>
         <p className="mt-2 whitespace-pre-wrap break-words text-sm">{row.letter}</p></details>}
-      {row.resume ? <a className="inline-block text-sm underline" href={`/api/submissions/${id}/${encodeURIComponent(row.userId)}?scope=${scope}`}>Download submitted résumé</a>
-        : <p>Submitted résumé unavailable</p>}
+      {row.resume ? <a className="inline-block text-sm underline" href={`/api/submissions/${id}/${encodeURIComponent(row.userId)}?scope=${scope}`}>Download submitted CV</a>
+        : <p>Submitted CV unavailable</p>}
       {review ? <ReviewerPanel a={a} jobId={id} candidateId={row.userId} resume={!!row.resume} /> : <>
         <EmployerInterview key={events.length} id={id} candidateId={row.userId} stage={row.stage} canManage={a.stage} events={events} />
         {a.rate && <ReviewForm id={id}>

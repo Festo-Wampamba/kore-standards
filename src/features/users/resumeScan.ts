@@ -25,9 +25,9 @@ export type ResumeScanResult =
 
 type FailureReason = "infected" | "unavailable" | "malformed" | "timeout"
 
-const unavailableMessage = "Résumé security scanning is temporarily unavailable. Please try again later."
-const malformedMessage = "The résumé could not be verified by the security scanner. Please upload the PDF again."
-const infectedMessage = "The résumé was rejected by the security scanner. Please upload a different PDF."
+const unavailableMessage = "CV security scanning is temporarily unavailable. Please try again later."
+const malformedMessage = "The CV could not be verified by the security scanner. Please upload the PDF again."
+const infectedMessage = "The CV was rejected by the security scanner. Please upload a different PDF."
 
 function failure(reason: FailureReason, message: string): ResumeScanResult {
   return { ok: false, reason, message }
@@ -143,7 +143,7 @@ async function scanWithClamav(
 }
 
 /**
- * Scans a validated résumé through clamd's INSTREAM protocol. No temporary
+ * Scans a validated CV through clamd's INSTREAM protocol. No temporary
  * files are written. With no CLAMAV_HOST configured, local development keeps
  * the existing upload path and reports the scan as disabled.
  */

@@ -49,12 +49,12 @@ async function Security({ searchParams }: Props) {
         <p>{linked ? "Disconnecting ends linked KORE sessions. Your Clerk account and applications stay intact." :
           "Linking gives the verified ZITADEL account access to your existing KORE profile, CV, applications and employer organizations with your current KORE permissions. Use the same verified email and two-step verification. KORE manages migrated teams and plan limits."}</p>
         {needsSignIn ? <>
-          <p role="status">Clerk needs a fresh sign-in with a verified email. Sign out here and sign back in with the same Clerk account. You’ll return here to confirm your choice.</p>
+          <p role="status">{linked ? "Only sign back into Clerk if you want to disconnect ZITADEL." : "To link your accounts, sign back into Clerk with the same verified email."}</p>
           <SignOutButton redirectUrl="/sign-in?trial=link">
             <Button type="button">Sign out and sign back in with Clerk</Button>
           </SignOutButton>
         </> : <>
-          {!linked && <p>Continue now with the same email and your ZITADEL authenticator. Finish within five minutes of signing in to Clerk.</p>}
+          {!linked && <p>Enter the same email in the ZITADEL login field, then use your password and authenticator. Finish within five minutes of signing in to Clerk.</p>}
           <LinkButton linked={!!linked} />
         </>}
       </form>}

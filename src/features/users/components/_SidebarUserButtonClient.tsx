@@ -53,7 +53,7 @@ export function SidebarUserButtonClient({
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                     <Link href="/user-settings/resume" onClick={() => setOpenMobile(false)}>
-                        <FileTextIcon className="mr-1" /> Résumé
+                        <FileTextIcon className="mr-1" /> CV
                     </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
