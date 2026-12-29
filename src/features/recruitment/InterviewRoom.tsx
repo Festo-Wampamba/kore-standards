@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import {useCallback,useEffect,useState} from "react"
+import {useCallback,useEffect,useRef,useState} from "react"
 import {Button} from "@/components/ui/button"
 import {VideoCall} from "./VideoCall"
 
@@ -21,6 +21,7 @@ export function InterviewRoom({role,title,employer,starts,ends,roomUrl,iceServer
   const [status,setStatus] = useState("")
   const [draft,setDraft] = useState("")
   const [draftRevision,setDraftRevision] = useState<number|null>(null)
+  const lastRoomPollRef = useRef<number|null>(null)
   const back = host ? "/employer/comparison?jobId="+jobId : "/applications/"+jobId
   const leave = useCallback(()=>{
     setVideo(false)
@@ -30,19 +31,23 @@ export function InterviewRoom({role,title,employer,starts,ends,roomUrl,iceServer
 
   useEffect(()=>{
     if (!open || closed) return
+    lastRoomPollRef.current ??= Date.now()
     let stopped = false
     let timer:ReturnType<typeof setTimeout>
-    let lastOk = Date.now()
+    let pollController:AbortController|null = null
     async function poll() {
+      pollController?.abort()
+      pollController = new AbortController()
+      const timeout = setTimeout(()=>pollController?.abort(),6000)
       try {
-        const res = await fetch(roomUrl,{cache:"no-store",signal:AbortSignal.timeout(6000)})
+        const res = await fetch(roomUrl,{cache:"no-store",signal:pollController.signal})
         if (stopped) return
         if (res.status >= 500) throw Error()
         if (!res.ok || res.redirected) { setClosed(true); return }
         const data = await res.json()
         if (stopped) return
         if (!data.open || data.role !== role) { setClosed(true); return }
-        lastOk = Date.now()
+        lastRoomPollRef.current = Date.now()
         setRetry(false)
         setSession(old => old?.revision === data.revision ? old : {
           role:data.role,open:data.open,revision:data.revision,prompt:data.prompt,response:data.response,
@@ -51,13 +56,16 @@ export function InterviewRoom({role,title,employer,starts,ends,roomUrl,iceServer
       } catch {
         if (stopped) return
         setRetry(true)
-        if (Date.now()-lastOk > 15000) {setClosed(true);return}
+        if (Date.now()-(lastRoomPollRef.current ?? Date.now()) > 15000) {setClosed(true);return}
+      } finally {
+        clearTimeout(timeout)
+        pollController = null
       }
       if (!stopped) timer = setTimeout(poll,video ? 2000 : 4000)
     }
     void poll()
     const end = setTimeout(()=>setClosed(true),Math.max(0,ends-Date.now()))
-    return ()=>{stopped=true;clearTimeout(timer);clearTimeout(end)}
+    return ()=>{stopped=true;clearTimeout(timer);clearTimeout(end);pollController?.abort()}
   },[open,closed,role,ends,roomUrl,video])
 
   async function share() {
@@ -89,7 +97,7 @@ export function InterviewRoom({role,title,employer,starts,ends,roomUrl,iceServer
         <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6">
           {video ? <VideoCall role={role} roomUrl={roomUrl} iceServers={iceServers} onClosed={leave}/> : <>
             <h2 className="text-lg font-semibold">Live conversation</h2>
-            <p className="max-w-2xl text-sm text-muted-foreground">Video connects you directly with the {host?"candidate":"interviewer"} and can reveal your network address. KORE does not record calls. You can use the written assessment alone to save data.</p>
+            <p className="max-w-2xl text-sm text-muted-foreground">Your call may connect directly to the {host?"candidate":"interviewer"} or use a KORE relay. A direct connection can reveal your network address to the other participant. KORE does not record calls. You can use the written assessment alone to save data.</p>
             <Button onClick={()=>setVideo(true)}>Join video call</Button>
           </>}
         </section>

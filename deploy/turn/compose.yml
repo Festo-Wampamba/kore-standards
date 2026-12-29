@@ -1,0 +1,45 @@
+services:
+  coturn:
+    image: coturn/coturn@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.5
+    mem_limit: 192m
+    memswap_limit: 192m
+    pids_limit: 64
+    tmpfs:
+      - /tmp:size=8m,mode=1777,noexec,nosuid,nodev
+    ports:
+      - "0.0.0.0:3478:3478/udp"
+      - "0.0.0.0:3478:3478/tcp"
+      - "0.0.0.0:5349:5349/tcp"
+      - "0.0.0.0:32000-32063:32000-32063/udp"
+    volumes:
+      - ./tls:/tls:ro
+      - ./turnserver.conf:/etc/kore-turn.conf:ro
+      - ./web.env:/run/kore-turn.env:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        secret=$$(sed -n 's/^KORE_TURN_SECRET=//p' /run/kore-turn.env)
+        printf '%s\n' "$$secret" | grep -Eq '^[a-f0-9]{64}$$'
+        test -s /tls/fullchain.pem && test -s /tls/privkey.pem
+        ip=$$(getent ahostsv4 turn-staging.korestandard.com | awk 'NR==1 {print $$1}')
+        test -n "$$ip"
+        local=$$(hostname -i | awk '{print $$1}')
+        cat /etc/kore-turn.conf > /tmp/turn.conf
+        printf 'static-auth-secret=%s\nlistening-ip=%s\nrelay-ip=%s\nexternal-ip=%s/%s\n' "$$secret" "$$local" "$$local" "$$ip" "$$local" >> /tmp/turn.conf
+        exec turnserver -c /tmp/turn.conf
+    healthcheck:
+      test: ["CMD-SHELL", "echo | openssl s_client -connect $$(hostname -i | cut -d' ' -f1):5349 -servername turn-staging.korestandard.com 2>/dev/null | openssl x509 -noout -checkend 86400"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: "2"}

@@ -176,7 +176,9 @@ and checks access, rescheduling, cancellation and duplicate suppression.
    when outbound mail is off.
 3. For restricted networks, set KORE_TURN_URL and KORE_TURN_SECRET in the web
    service to match an operator-managed TURN REST relay with temporary
-   credentials. Keep the shared secret server-side. KORE_STUN_URL defaults to
+   credentials. KORE_TURN_URL accepts comma-separated transports. See the
+   [staging TURN runbook](deploy/turn/README.md). Keep the shared secret
+   server-side. KORE_STUN_URL defaults to
    Google's STUN service. Without TURN, direct connections can fail behind
    restrictive NATs. Rehearse from two different networks before enrollment.
 4. In Compare candidates, choose a verified employer's approved vacancy.

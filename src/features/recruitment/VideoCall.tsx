@@ -19,7 +19,7 @@ type RoomSignal = {
 type RoomAction = "offer" | "answer"
 type CallStatus = "starting" | "waiting" | "connecting" | "connected" | "error" | "closed"
 
-const ICE_GATHERING_TIMEOUT_MS = 20_000
+const ICE_GATHERING_TIMEOUT_MS = 8_000
 
 function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof Error && cause.message.trim() ? cause.message : fallback
@@ -61,6 +61,8 @@ function waitForIceGatheringComplete(peer: RTCPeerConnection): Promise<void> {
     }
 
     const timeoutId = window.setTimeout(() => {
+      // A blocked TURN transport must not discard usable direct or relay candidates.
+      if (peer.localDescription?.sdp.includes("a=candidate:")) { finish(); return }
       finish(new Error("ICE candidate gathering timed out. Check your network and try again."))
     }, ICE_GATHERING_TIMEOUT_MS)
 
@@ -106,6 +108,8 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
     let answerApplied: string | null = null
     let offerInFlight = false
     let roomEmptyHandled = false
+    let reconnectTimer: number | null = null
+    let reconnectAttempts = 0
 
     const updateStatus = (next: CallStatus) => {
       if (!disposed) setStatus(next)
@@ -115,7 +119,14 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
       if (!disposed) setError(message)
     }
 
+    const clearReconnectTimer = () => {
+      if (reconnectTimer == null) return
+      window.clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+
     const stopResources = () => {
+      clearReconnectTimer()
       if (peer != null) {
         peer.onconnectionstatechange = null
         peer.oniceconnectionstatechange = null
@@ -125,9 +136,13 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
       peer = null
       peerConnectionRef.current = null
 
-      stream?.getTracks().forEach(track => track.stop())
+      stream?.getTracks().forEach(track => {
+        track.onended = null
+        track.stop()
+      })
       stream = null
       mediaStreamRef.current = null
+      fallbackRemoteStream = null
 
       if (localVideoRef.current != null) localVideoRef.current.srcObject = null
       if (remoteVideoRef.current != null) remoteVideoRef.current.srcObject = null
@@ -197,8 +212,44 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
       }
     }
 
+    const scheduleReconnect = (immediate = false) => {
+      if (disposed || peer == null || role !== "employer" || reconnectTimer != null || offerInFlight) return
+
+      const delay = immediate
+        ? 0
+        : Math.min(15_000, 1_000 * 2 ** Math.min(reconnectAttempts, 4))
+      reconnectAttempts += 1
+      updateStatus("connecting")
+      updateError("The call connection was interrupted. Reconnecting…")
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null
+        if (disposed || peer == null) return
+
+        try {
+          peer.restartIce()
+        } catch (cause) {
+          updateStatus("error")
+          updateError(errorMessage(cause, "We could not restart the interview call."))
+          scheduleReconnect()
+          return
+        }
+
+        void publishOffer().then(published => {
+          if (!published && !disposed) scheduleReconnect()
+        })
+      }, delay)
+    }
+
+    const markConnected = () => {
+      clearReconnectTimer()
+      reconnectAttempts = 0
+      updateError(null)
+      updateStatus("connected")
+    }
+
     const reconnectAfterEmptyRoom = async () => {
       if (disposed || peer == null || role !== "employer") return
+      clearReconnectTimer()
       try {
         // The room has discarded the old SDP pair. Restart ICE so the next
         // offer is a genuinely new join, even when the old peer is still
@@ -250,13 +301,14 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
 
       await peer.setRemoteDescription({ type: "answer", sdp: answer })
       answerApplied = answer
-      updateStatus("connected")
+      if (peer.connectionState === "connected") markConnected()
+      else updateStatus("connecting")
     }
 
     const processSignal = async (signal: RoomSignal) => {
       if (peer == null) return
       if (role === "employer") {
-        if (signal.answer != null) await applyAnswer(signal.answer)
+        if (signal.offer === currentLocalOffer && signal.answer != null) await applyAnswer(signal.answer)
       } else if (signal.offer != null) {
         await prepareAndPostAnswer(signal.offer)
       }
@@ -288,7 +340,7 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
       if (signal == null || disposed) return
       latestSignal = signal
 
-      if (role === "employer" && signal.offer == null && currentLocalOffer != null) {
+      if (role === "employer" && !offerInFlight && signal.offer == null && currentLocalOffer != null) {
         if (!roomEmptyHandled) {
           roomEmptyHandled = true
           currentLocalOffer = null
@@ -322,6 +374,7 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
             },
           })
         } catch (cameraCause) {
+          if (disposed) return
           // A camera may be unavailable while the microphone is still usable.
           try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
@@ -333,7 +386,10 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
           }
         }
 
-        if (disposed || stream == null) return
+        if (disposed) {
+          stream?.getTracks().forEach(track => track.stop())
+          return
+        }
         mediaStreamRef.current = stream
         if (localVideoRef.current != null) {
           localVideoRef.current.srcObject = stream
@@ -357,7 +413,6 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
             if (remoteVideoRef.current != null) remoteVideoRef.current.srcObject = fallbackRemoteStream
           }
           void remoteVideoRef.current?.play().catch(() => undefined)
-          updateStatus("connected")
         }
 
         peer.onconnectionstatechange = () => {
@@ -367,14 +422,23 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
               updateStatus("connecting")
               break
             case "connected":
-              updateStatus("connected")
+              markConnected()
               break
             case "disconnected":
               updateStatus("waiting")
+              if (role === "employer") {
+                scheduleReconnect()
+              } else {
+                updateError("The connection was interrupted. Waiting for the interviewer to reconnect…")
+              }
               break
             case "failed":
-              updateStatus("error")
-              updateError("The call connection failed. Check your network and try joining again.")
+              if (role === "employer") {
+                scheduleReconnect(true)
+              } else {
+                updateStatus("waiting")
+                updateError("The call connection failed. Waiting for the interviewer to reconnect…")
+              }
               break
             case "closed":
               updateStatus("closed")
@@ -385,13 +449,27 @@ export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProp
         peer.oniceconnectionstatechange = () => {
           if (disposed || peer == null) return
           if (peer.iceConnectionState === "failed") {
-            updateStatus("error")
-            updateError("The call could not find a network path. Check your connection and try again.")
+            if (role === "employer") {
+              scheduleReconnect(true)
+            } else {
+              updateStatus("waiting")
+              updateError("The call could not find a network path. Waiting for the interviewer to reconnect…")
+            }
           }
         }
 
+        stream.getVideoTracks().forEach(track => {
+          track.onended = () => {
+            if (disposed) return
+            setCameraAvailable(false)
+            setCameraOff(true)
+            setNotice("Camera access ended, so this call is continuing as audio-only.")
+          }
+        })
+
         if (role === "employer") {
-          await publishOffer()
+          const published = await publishOffer()
+          if (!published && !disposed) scheduleReconnect()
         } else {
           updateStatus("waiting")
         }

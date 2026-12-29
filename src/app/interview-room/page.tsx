@@ -1,6 +1,6 @@
 import { Suspense } from "react"
 import {notFound,redirect} from "next/navigation"
-import {createHmac,randomUUID} from "node:crypto"
+import {interviewIceServers} from "@/features/recruitment/ice"
 import {actor} from "@/features/recruitment/access"
 import {roomKey,accessRoom} from "@/features/recruitment/room"
 import {InterviewRoom} from "@/features/recruitment/InterviewRoom"
@@ -16,12 +16,7 @@ async function Room({searchParams}:Props) {
   if (!key.success) notFound()
   const room = await accessRoom(a,key.data)
   if (!room) notFound()
-  const iceServers:RTCIceServer[] = [{urls:process.env.KORE_STUN_URL || "stun:stun.l.google.com:19302"}]
-  const {KORE_TURN_URL:urls,KORE_TURN_SECRET:secret} = process.env
-  if (urls && secret && room.open && /^turns?:/.test(urls)) {
-    const username = Math.ceil(room.ends/1000)+":"+randomUUID()
-    iceServers.push({urls,username,credential:createHmac("sha1",secret).update(username).digest("base64")})
-  }
+  const iceServers = interviewIceServers(room.open,room.ends)
   return <InterviewRoom roomUrl={"/api/interview-room?"+new URLSearchParams({...key.data,version:String(key.data.version)})}
     role={room.role} starts={room.starts} ends={room.ends} title={room.title} employer={room.employer}
     open={room.open} jobId={key.data.jobId} iceServers={iceServers}/>
