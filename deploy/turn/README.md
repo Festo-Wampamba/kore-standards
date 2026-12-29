@@ -41,9 +41,9 @@ The separate Dokploy Compose service `turn-staging` uses the pinned coturn image
 The shared VPS passes new Docker ingress through DOCKER-USER and
 ufw-user-forward. Published ports alone did not permit forwarding. Only allow
 the four port/protocol combinations from eth0 to the dedicated coturn bridge
-and container IPv4 address. The live temporary iptables entries disappear on
-UFW reload or reboot. Run `bash ~/kore-turn-staging/persist-ufw.sh` as the
-operator on this VPS to save the equivalent UFW routes with sudo. Check that
+and container IPv4 address. The staging rules are saved in UFW. To restore them after a
+network change, run `bash ~/kore-turn-staging/persist-ufw.sh` as the
+operator on this VPS to save the UFW routes with sudo. Check that
 four rules are listed. Do not reload UFW just to test this on the shared host.
 Review and remove obsolete routes if the Docker bridge or container IP changes.
 Repeat the public browser test after any network recreation.
@@ -64,7 +64,8 @@ Recheck the container settings without printing secrets.
    Add `--web` after activation to use the running web image’s credential helper. SSH issues test credentials only. Chrome connects directly to public DNS.
    The test uses simulated devices and prints only transport, media status and
    error codes. It checks a direct control, two relayed peers and a single relayed
-   peer facing an external peer to exercise the public UDP range. A nonzero
+   peer facing an external peer to exercise the public UDP range. A TLS audio-only
+   call must negotiate fresh ICE credentials and resume two-way audio. A nonzero
    exit blocks activation. A single call samples the range, not every port.
    For each transport separately require a selected relay pair and increasing
    inbound audio packets and decoded video frames on both sides. Reject expired

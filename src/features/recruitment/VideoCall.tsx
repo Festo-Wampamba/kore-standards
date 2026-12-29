@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { waitForIceGatheringComplete } from "./gatherIce"
 
 type VideoCallRole = "candidate" | "employer"
 
@@ -19,8 +20,6 @@ type RoomSignal = {
 type RoomAction = "offer" | "answer"
 type CallStatus = "starting" | "waiting" | "connecting" | "connected" | "error" | "closed"
 
-const ICE_GATHERING_TIMEOUT_MS = 8_000
-
 function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof Error && cause.message.trim() ? cause.message : fallback
 }
@@ -33,43 +32,6 @@ function readRoomSignal(value: unknown): RoomSignal | null {
     offer: typeof detail.offer === "string" && detail.offer.length > 0 ? detail.offer : null,
     answer: typeof detail.answer === "string" && detail.answer.length > 0 ? detail.answer : null,
   }
-}
-
-/** Wait until all ICE candidates are in the local description (non-trickle ICE). */
-function waitForIceGatheringComplete(peer: RTCPeerConnection): Promise<void> {
-  if (peer.iceGatheringState === "complete") return Promise.resolve()
-
-  return new Promise((resolve, reject) => {
-    let settled = false
-
-    const finish = (cause?: Error) => {
-      if (settled) return
-      settled = true
-      peer.removeEventListener("icegatheringstatechange", onGatheringStateChange)
-      peer.removeEventListener("icecandidate", onIceCandidate)
-      window.clearTimeout(timeoutId)
-      if (cause == null) resolve()
-      else reject(cause)
-    }
-
-    const onGatheringStateChange = () => {
-      if (peer.iceGatheringState === "complete") finish()
-    }
-
-    const onIceCandidate = (event: RTCPeerConnectionIceEvent) => {
-      if (event.candidate == null && peer.iceGatheringState === "complete") finish()
-    }
-
-    const timeoutId = window.setTimeout(() => {
-      // A blocked TURN transport must not discard usable direct or relay candidates.
-      if (peer.localDescription?.sdp.includes("a=candidate:")) { finish(); return }
-      finish(new Error("ICE candidate gathering timed out. Check your network and try again."))
-    }, ICE_GATHERING_TIMEOUT_MS)
-
-    peer.addEventListener("icegatheringstatechange", onGatheringStateChange)
-    peer.addEventListener("icecandidate", onIceCandidate)
-    if (peer.iceGatheringState === "complete") finish()
-  })
 }
 
 export function VideoCall({ role, roomUrl, iceServers, onClosed }: VideoCallProps) {

@@ -1,6 +1,8 @@
 // Run outside the VPS. SSH issues short-lived credentials only, never forwards media.
 import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
+import { readFileSync } from "node:fs"
+import ts from "typescript"
 const { chromium } = createRequire(import.meta.url)("playwright")
 const urls = {
   udp: "turn:turn-staging.korestandard.com:3478?transport=udp",
@@ -40,9 +42,9 @@ print(json.dumps([issue(), issue(), issue()]))
     "lupora-tunnel", "cd ~/kore-turn-staging && python3 -"], { input, timeout: 20000 }))
 }
 
-async function call({ transport, url, credentials, both }) {
+async function call({ transport, url, credentials, both, audioOnly = false, restart = false }) {
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !audioOnly })
   const peers = [0, 1].map(i => new RTCPeerConnection(url && (i === 0 || both)
     ? { iceTransportPolicy: "relay", iceServers: [{ urls: url, ...credentials[i] }] }
     : { iceServers: url ? [{ urls: "stun:turn-staging.korestandard.com:3478" }] : [] }))
@@ -55,11 +57,7 @@ async function call({ transport, url, credentials, both }) {
     }
     async function signal(from, to) {
       await from.setLocalDescription()
-      for (let i = 0; i < 100 && from.iceGatheringState !== "complete"; i++) {
-        const sdp = from.localDescription.sdp
-        if (sdp.includes(" typ relay ") || sdp.includes(" typ srflx ")) break
-        await delay(100)
-      }
+      await window.waitForIceGatheringComplete(from)
       if (from.getConfiguration().iceTransportPolicy === "relay" &&
           !from.localDescription.sdp.includes(" typ relay ")) return false
       await to.setRemoteDescription(from.localDescription)
@@ -75,13 +73,30 @@ async function call({ transport, url, credentials, both }) {
       return { type: local?.candidateType, via: local?.relayProtocol,
         audio: incoming("audio")?.packetsReceived ?? 0, video: incoming("video")?.framesDecoded ?? 0 }
     }
+    let restarted = false
     let prev
     for (let i = 0; i < 32; i++) {
       await delay(500)
       const current = await Promise.all(peers.map(measure))
-      if (prev && current.every((r, n) => r.audio > prev[n].audio && r.video > prev[n].video &&
+      if (prev && current.every((r, n) => r.audio > prev[n].audio &&
+          (audioOnly ? r.video === 0 : r.video > prev[n].video) &&
           (url && (n === 0 || both) ? r.type === "relay" && r.via === transport : r.type && r.type !== "relay"))) {
-        return { selected: current.map(r => r.via || r.type), bidirectionalMedia: true }
+        if (restart && !restarted) {
+          const ufrag = peer => peer.localDescription.sdp.match(/^a=ice-ufrag:(.+)$/m)?.[1]
+          const original = peers.map(ufrag)
+          a.restartIce()
+          if (!await signal(a,b)) return { failure: "restart offer missing relay", codes: [...errors] }
+          if (!await signal(b,a)) return { failure: "restart answer missing relay", codes: [...errors] }
+          if (peers.some((p, n) => !ufrag(p) || ufrag(p) === original[n])) {
+            return { failure: "ICE restart did not negotiate fresh credentials", codes: [...errors] }
+          }
+          restarted = true
+          prev = undefined
+          continue
+        }
+        if (peers.every(p => p.iceConnectionState === "connected" || p.iceConnectionState === "completed")) {
+          return { selected: current.map(r => r.via || r.type), bidirectionalMedia: true }
+        }
       }
       prev = current
     }
@@ -99,6 +114,12 @@ try {
   const page = await browser.newPage()
   await page.route("http://localhost:39488/", route => route.fulfill({ contentType: "text/html", body: "<body></body>" }))
   await page.goto("http://localhost:39488/")
+  // Exercise the same non-trickle gathering logic used by the interview room.
+  const helper = readFileSync(new URL("../src/features/recruitment/gatherIce.ts", import.meta.url), "utf8")
+  const { outputText } = ts.transpileModule(helper, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
+  } })
+  await page.addScriptTag({ content: `((exports) => { ${outputText} })(window)` })
   const run = async (label, props) => {
     const result = await page.evaluate(call, props)
     console.log(label, result)
@@ -114,6 +135,10 @@ try {
       await run(transport + " external peer", { transport, url, credentials: credentials.slice(2), both: false })
     }
   }
+  await run("TLS audio only with ICE restart", {
+    transport: "tls", url: urls.tls, credentials: temporaryCredentials(), both: true,
+    audioOnly: true, restart: true,
+  })
 } finally {
   await browser.close()
 }
