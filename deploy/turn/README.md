@@ -1,8 +1,8 @@
 # Phase 8.5 staging TURN operations
 
 The separate Dokploy Compose service `turn-staging` uses the pinned coturn image in
-[compose.yml](compose.yml). The staging web service still uses direct ICE until the
-external checks below pass. Keep Clerk active and public ZITADEL signup closed.
+[compose.yml](compose.yml). The staging web service uses direct ICE with TURN fallback via
+[web.override.yml](web.override.yml). Keep Clerk active and public ZITADEL signup closed.
 
 ## Installation and renewal
 
@@ -36,11 +36,36 @@ external checks below pass. Keep Clerk active and public ZITADEL signup closed.
   allocations per participant. Check 486 errors, data transfer, memory and
   packet loss before increasing concurrency. The limits do not establish call capacity.
 
+## VPS forwarding and staging web configuration
+
+The shared VPS passes new Docker ingress through DOCKER-USER and
+ufw-user-forward. Published ports alone did not permit forwarding. Only allow
+the four port/protocol combinations from eth0 to the dedicated coturn bridge
+and container IPv4 address. The live temporary iptables entries disappear on
+UFW reload or reboot. Run `bash ~/kore-turn-staging/persist-ufw.sh` as the
+operator on this VPS to save the equivalent UFW routes with sudo. Check that
+four rules are listed. Do not reload UFW just to test this on the shared host.
+Review and remove obsolete routes if the Docker bridge or container IP changes.
+Repeat the public browser test after any network recreation.
+
+For the older managed checkout only, include the staging override as the
+second Compose file during web updates. It reads the protected web.env on the
+VPS. A plain Dokploy redeploy can discard this override. When switching to
+the current tracked Compose file, configure its TURN environment variables
+directly and check for an empty environment value overriding env_file.
+Recheck the container settings without printing secrets.
+
 ## Release gate and rollback
 
 1. From a machine outside the VPS with no tunnel, run
    `openssl s_client -connect turn-staging.korestandard.com:5349 -servername turn-staging.korestandard.com -verify_hostname turn-staging.korestandard.com -verify_return_error </dev/null`.
-   Use a synthetic browser harness with two distinct temporary credentials.
+   Run `node scripts/turn-pilot.mjs` on the operator workstation with Chrome,
+   Playwright available to Node, and the staging SSH alias authenticated.
+   Add `--web` after activation to use the running web image’s credential helper. SSH issues test credentials only. Chrome connects directly to public DNS.
+   The test uses simulated devices and prints only transport, media status and
+   error codes. It checks a direct control, two relayed peers and a single relayed
+   peer facing an external peer to exercise the public UDP range. A nonzero
+   exit blocks activation. A single call samples the range, not every port.
    For each transport separately require a selected relay pair and increasing
    inbound audio packets and decoded video frames on both sides. Reject expired
    and incorrect credentials. A TLS handshake alone does not establish a call.

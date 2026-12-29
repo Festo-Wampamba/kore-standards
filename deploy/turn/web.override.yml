@@ -1,0 +1,7 @@
+# Use with the staging web Compose project only, after the public relay pilot passes.
+services:
+  web:
+    env_file:
+      - ${HOME}/kore-turn-staging/web.env
+    environment:
+      KORE_TURN_URL: "turn:turn-staging.korestandard.com:3478?transport=udp,turn:turn-staging.korestandard.com:3478?transport=tcp,turns:turn-staging.korestandard.com:5349?transport=tcp"
