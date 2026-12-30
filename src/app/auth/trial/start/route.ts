@@ -1,9 +1,10 @@
+import { saveFlow } from "@/services/identity/flowCookies"
 import { auth, getTrialSession } from "@/services/identity/session"
 import { beginLogin } from "@/services/identity/oidc"
-import { cookieOptions, flowCookie, registrationEnabled, staging, trialEnabled } from "@/services/identity/policy"
-import { connection, NextResponse } from "next/server"
+import { registrationEnabled, staging, trialEnabled } from "@/services/identity/policy"
+import { connection, NextRequest, NextResponse } from "next/server"
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   await connection()
   if (!trialEnabled()) return new Response(null, { status: 404 })
   if (await getTrialSession()) return NextResponse.redirect(staging + "/auth/trial/organizations")
@@ -13,10 +14,10 @@ export async function GET(request: Request) {
     const intent = new URL(request.url).searchParams.get("intent")
     const action = intent === "register" || intent === "recover" ? intent : "login"
     if (action !== "login" && !registrationEnabled()) return new Response(null, { status: 404 })
-    const { url, flow } = await beginLogin(action)
+    const { url, state, flow } = await beginLogin(action)
     const response = NextResponse.redirect(url, 303)
     response.headers.set("Cache-Control", "private, no-store")
-    response.cookies.set(flowCookie, flow, { ...cookieOptions, maxAge: 600 })
+    saveFlow(request, response, state, flow, 600)
     return response
   } catch {
     return new Response("The staging identity service is unavailable. Return to /sign-in to use Clerk.", { status: 503 })

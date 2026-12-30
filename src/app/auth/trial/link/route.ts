@@ -1,13 +1,14 @@
+import { saveFlow } from "@/services/identity/flowCookies"
 import { reverificationErrorResponse } from "@clerk/nextjs/server"
-import { NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 import { sameOrigin } from "@/features/operations/origin"
 import { ensureUser } from "@/services/clerk/lib/ensureUser"
 import { clerkProof } from "@/services/identity/clerkProof"
 import { beginLink, unlink } from "@/services/identity/link"
 import { beginLogin } from "@/services/identity/oidc"
-import { cookieOptions, flowCookie, linkingEnabled, staging, trialEnabled } from "@/services/identity/policy"
+import { linkingEnabled, staging, trialEnabled } from "@/services/identity/policy"
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   if (!trialEnabled()) return new Response(null, { status: 404 })
   if (!sameOrigin(request)) return new Response(null, { status: 403 })
   const back = staging + "/auth/trial/security"
@@ -28,6 +29,6 @@ export async function POST(request: Request) {
   await beginLink(proof, state)
   const response = NextResponse.redirect(url, 303)
   response.headers.set("Cache-Control", "private, no-store")
-  response.cookies.set(flowCookie, flow, { ...cookieOptions, maxAge: 300 })
+  saveFlow(request, response, state, flow, 300)
   return response
 }
