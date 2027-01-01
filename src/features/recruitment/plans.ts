@@ -7,12 +7,27 @@ import type { planSchema } from "./plan-input"
 import type { z } from "zod"
 
 export async function candidatePlan(jobListingId:string,userId:string) {
-  const [row] = await db.select({slots:plans.slots, mail:plans.candidateMail}).from(plans)
+  const [row] = await db.select({slots:plans.slots, mail:plans.candidateMail, summaryConsentAt:plans.summaryConsentAt}).from(plans)
     .where(and(eq(plans.jobListingId,jobListingId),eq(plans.userId,userId)))
   return row
 }
 
 export async function updatePlan(a:Actor,jobListingId:string,input:z.infer<typeof planSchema>) {
+  if (input.action === "summary_consent") {
+    const key = and(eq(plans.jobListingId,jobListingId),eq(plans.userId,a.userId))
+    // Withdrawal must remain possible even after a vacancy is closed.
+    if (input.allow === "no") {
+      await db.update(plans).set({summaryConsentAt:null}).where(key)
+      return true
+    }
+    const [row] = await db.select({id:apps.jobListingId}).from(apps)
+      .where(and(eq(apps.jobListingId,jobListingId),eq(apps.userId,a.userId),isNotNull(apps.introducedAt)))
+    if (!row) return false
+    const summaryConsentAt = new Date()
+    await db.insert(plans).values({jobListingId,userId:a.userId,summaryConsentAt})
+      .onConflictDoUpdate({target:[plans.jobListingId,plans.userId],set:{summaryConsentAt}})
+    return true
+  }
   const personal = input.action === "availability"
   if (!personal && (!a.orgId || !a.stage || a.userId === input.candidateId)) return false
   const userId = personal ? a.userId : input.candidateId

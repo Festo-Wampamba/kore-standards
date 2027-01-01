@@ -23,7 +23,7 @@ import { SidebarOrganizationButton } from "@/features/organizations/components/S
 import { getCurrentOrganization } from "@/services/clerk/lib/getCurrentAuth";
 import { hasOrgUserPermission } from "@/services/clerk/lib/orgUserPermissions";
 import { count, desc, eq, and, isNotNull } from "drizzle-orm";
-import { Columns3Icon, ClipboardListIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
+import { ChartNoAxesColumnIcon, Columns3Icon, ClipboardListIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
 import { cacheTag } from "next/cache";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -70,7 +70,8 @@ async function LayoutSuspense({ children }: { children: ReactNode }) {
             className="mt-auto"
             items={[
               ...(canDiscover ? [{ href: "/employer/talent", icon: <UsersRoundIcon />, label: "Talent discovery" },
-                {href: "/employer/comparison", icon: <Columns3Icon />, label: "Compare candidates"}] : []),
+                {href: "/employer/comparison", icon: <Columns3Icon />, label: "Compare candidates"},
+                {href: "/employer/analytics", icon: <ChartNoAxesColumnIcon />, label: "Recruitment analytics"}] : []),
               { href: "/", icon: <ClipboardListIcon />, label: "Job Board" },
             ]}
           />

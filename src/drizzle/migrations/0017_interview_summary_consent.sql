@@ -1,0 +1,1 @@
+ALTER TABLE "interview_plans" ADD COLUMN "summaryConsentAt" timestamp with time zone;

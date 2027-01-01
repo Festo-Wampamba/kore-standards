@@ -5,6 +5,8 @@ import { z } from "zod"
 import { actor } from "@/features/recruitment/access"
 import { comparisonVacancies, loadComparison, type PanelCandidate } from "@/features/recruitment/panel/data"
 import { PanelCardForm } from "@/features/recruitment/panel/PanelCardForm"
+import { PanelIntelligence } from "@/features/recruitment/panel/PanelIntelligence"
+import { InterviewBrief } from "@/features/recruitment/InterviewBrief"
 import { PanelDecision } from "@/features/recruitment/PanelDecision"
 
 type Props = {
@@ -115,6 +117,10 @@ async function ComparisonPage({ searchParams }: Props) {
               {label}: {summary.recommendations[value] ?? 0}
             </span>)}
           </div>}
+
+          <PanelIntelligence cards={candidate.cards} headingId={`panel-intelligence-${candidate.userId}`} />
+
+          {candidate.cards.length > 0 && <InterviewBrief jobId={comparison.jobListingId} candidateId={candidate.userId} />}
 
           {candidate.cards.length > 0 ? <div className="space-y-3">
             <h3 className="font-medium">Collaborative evidence</h3>

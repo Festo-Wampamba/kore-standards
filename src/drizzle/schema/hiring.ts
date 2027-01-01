@@ -36,6 +36,7 @@ export const InterviewPlanTable = pgTable("interview_plans", {
   userId: varchar().notNull(),
   slots: text().array().notNull().default([]),
   pools: text().array().notNull().default([]),
+  summaryConsentAt: timestamp({ withTimezone: true }),
   candidateMail: boolean().notNull().default(false),
   recruiterMailId: varchar(),
   candidateSent: integer().notNull().default(0),

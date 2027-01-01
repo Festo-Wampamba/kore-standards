@@ -17,6 +17,12 @@ export async function recruitmentAction(id: string, data: FormData) {
   if (!a || !z.uuid().safeParse(id).success) return "Sign in and try again."
   const plan = planSchema.safeParse(Object.fromEntries(data))
   if (plan.success) {
+    if (plan.data.action === "summary_consent") {
+      if (!await updatePlan(a,id,plan.data)) return "This application is unavailable."
+      revalidatePath("/applications/" + id)
+      revalidatePath("/employer/comparison")
+      return null
+    }
     if (!await updatePlan(a,id,plan.data)) return plan.data.action === "availability"
       ? "Choose future Kampala times at least 30 minutes apart for an active introduction."
       : "Check your permissions and pool names. Up to 12 pools are allowed per profile."

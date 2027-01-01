@@ -120,6 +120,13 @@
       "when": 1798500061602,
       "tag": "0016_interview_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798762217087,
+      "tag": "0017_interview_summary_consent",
+      "breakpoints": true
     }
   ]
 }

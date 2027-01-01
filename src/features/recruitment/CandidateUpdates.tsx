@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button"
+import { ReviewForm } from "./ReviewForm"
 import { RoomLink } from "./RoomLink"
 import { Availability, futureSlots } from "./Planning"
 import { candidatePlan } from "./plans"
@@ -21,7 +23,7 @@ export async function CandidateUpdates({ userId, jobId, employer, active }: {
   userId: string; jobId: string; employer: string
 }) {
   const [latest, ...past] = await candidateUpdates(userId,jobId)
-  const plan = active ? await candidatePlan(jobId,userId) : undefined
+  const plan = await candidatePlan(jobId,userId)
   function entry(event: typeof latest) {
     return <li key={event.version} className="space-y-2 break-words">
       <h3 className="font-semibold">{labels[event.kind]}</h3>
@@ -34,6 +36,15 @@ export async function CandidateUpdates({ userId, jobId, employer, active }: {
   }
   return <section aria-label="Employer updates" className="space-y-4 rounded-xl border p-5">
     <h2 className="text-lg font-semibold">Updates from {employer}</h2>
+    <section className="space-y-2 rounded-lg border p-4 text-sm" aria-label="Interview summary permission">
+      <h3 className="font-medium">Optional AI summary · {plan?.summaryConsentAt ? "Allowed" : "Off"}</h3>
+      <p className="text-muted-foreground">Allow this hiring panel to use local AI to select short quotes from its interview scorecards for this application. No audio or video is recorded. KORE stores your choice with this application and does not save the summary.</p>
+      <p className="text-muted-foreground">You can withdraw at any time to stop new summaries. People make hiring decisions. Your choice does not change your application stage.</p>
+      <ReviewForm id={jobId}>
+        <input type="hidden" name="allow" value={plan?.summaryConsentAt ? "no" : "yes"} />
+        <Button variant="outline" name="action" value="summary_consent">{plan?.summaryConsentAt ? "Withdraw permission" : "Allow AI summary"}</Button>
+      </ReviewForm>
+    </section>
     {active && <Availability id={jobId} slots={futureSlots(plan?.slots ?? null)} mail={plan?.mail ?? false} />}
     {active && latest?.scheduledAt && <CalendarLinks jobId={jobId} candidateId={userId} scheduledAt={latest.scheduledAt} />}
     {active && latest?.kind === "candidate_confirmed" && latest.scheduledAt && latest.scheduledAt.getTime()+1800000 > new Date().getTime() &&
